@@ -38,6 +38,27 @@ export function isHubPage(path: string): boolean {
 /** The request header in which proxy.ts names the page that was asked for (lib/session.ts). */
 export const ASKED_FOR = 'x-hub-asked-for'
 
+/** The hub's address before peopleforapause.net. Its DNS record still leads to the hub. */
+export const OLD_HUB_HOST = 'hub.peopleforapause.org'
+
+/**
+ * Where a page asked for at the hub's old address is sent (proxy.ts): the same page at the
+ * hub's address, `hubUrl`, so that links in emails sent before the move, sign-in links among
+ * them, still work. Null for any other address, for a form's POST, which a redirect would
+ * lose, and while the hub's address is the old one.
+ */
+export function movedPage(
+  host: string | null,
+  method: string,
+  pathAndQuery: string,
+  hubUrl: string,
+): string | null {
+  if (host !== OLD_HUB_HOST || (method !== 'GET' && method !== 'HEAD')) return null
+  if (new URL(hubUrl).host === OLD_HUB_HOST) return null
+  // Appended, never resolved: a path such as //evil.example stays a path of the hub.
+  return hubUrl + pathAndQuery
+}
+
 /**
  * Where signing in leads, and the onboarding after it: `next`, the page somebody asked for
  * before they were signed in, carried there by the sign-in page, its email's link and their

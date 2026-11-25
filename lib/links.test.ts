@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyPath, groupPath, pageAfterSignIn, withNext } from './links'
+import { applyPath, groupPath, movedPage, pageAfterSignIn, withNext } from './links'
 
 // Anybody can write a link to the sign-in page with a `next` of their own, and mail it to
 // somebody who trusts the hub's address: wherever it is read, `next` is a page of the hub or
@@ -102,5 +102,28 @@ describe('the address of a group’s page', () => {
     expect(groupPath(leading)).toBe('/teams/lead')
     expect(applyPath(leading)).toBe('/teams/lead')
     expect(groupPath({ kind: 'vacancy', slug: 'media-outreach-lead' })).toBe('/applications')
+  })
+})
+
+describe('a page asked for at the hub’s old address', () => {
+  const hub = 'https://hub.peopleforapause.net'
+
+  it('is the same page at the hub’s address, its query kept', () => {
+    const link = '/sign-in/link?token=abc'
+    expect(movedPage('hub.peopleforapause.org', 'GET', link, hub)).toBe(hub + link)
+    expect(movedPage('hub.peopleforapause.org', 'HEAD', '/', hub)).toBe(`${hub}/`)
+    expect(movedPage('hub.peopleforapause.org', 'GET', '//evil.example/x', hub)).toBe(
+      `${hub}//evil.example/x`,
+    )
+  })
+
+  it('stays for a form’s POST, at any other address, and while the hub is at the old one', () => {
+    expect(movedPage('hub.peopleforapause.org', 'POST', '/apply', hub)).toBeNull()
+    expect(movedPage('hub.peopleforapause.net', 'GET', '/', hub)).toBeNull()
+    expect(movedPage('hub-production-9076a61d.up.railway.app', 'GET', '/', hub)).toBeNull()
+    expect(movedPage(null, 'GET', '/', hub)).toBeNull()
+    expect(
+      movedPage('hub.peopleforapause.org', 'GET', '/', 'https://hub.peopleforapause.org'),
+    ).toBeNull()
   })
 })
