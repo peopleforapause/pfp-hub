@@ -838,7 +838,7 @@ class Walk:
         self.shots[0] += 1
         # Every page links the privacy page at its foot, and has the switch between light and dark in its top bar, left
         # of the profile's initials where there are any (Spec 21.1).
-        expect(self.tid("footer-privacy")).to_have_attribute("href", "https://peopleforapause.org/privacy/")
+        expect(self.tid("footer-privacy")).to_have_attribute("href", "https://peopleforapause.net/privacy/")
         expect(self.page.locator("header").get_by_test_id("theme-switch")).to_be_visible()
         expect(self.page.locator("footer").get_by_test_id("theme-switch")).to_have_count(0)
         if self.tid("me").count():
@@ -1809,7 +1809,7 @@ def run(browser, width, options):
     signed_out.shot("signed-out-direct-link")
     signed_out.goto("/join/seed-volunteer-form")
     expect(signed_out.tid("link-ended")).to_be_visible()
-    expect(signed_out.tid("link-ended-on")).to_have_attribute("href", "https://peopleforapause.org/join/")
+    expect(signed_out.tid("link-ended-on")).to_have_attribute("href", "https://peopleforapause.net/join/")
     signed_out.shot("signed-out-direct-link-ended")
     signed_out.close()
 

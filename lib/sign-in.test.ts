@@ -42,7 +42,7 @@ describe('asking for a sign-in link', () => {
     expect(outbox).toHaveLength(1)
     expect(outbox[0]).toMatchObject({
       to: 'jane@example.com',
-      from: 'People for a Pause <hello@peopleforapause.org>',
+      from: 'People for a Pause <hello@peopleforapause.net>',
       subject: 'Your sign-in link for People for a Pause',
     })
     expect(await prisma.signInLink.findMany()).toMatchObject([{ userId: jane.id, usedAt: null }])

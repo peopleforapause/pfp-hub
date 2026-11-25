@@ -4,7 +4,7 @@ import { cookies } from 'next/headers'
 import { themeOf, THEME_COOKIE } from '@/lib/theme'
 import './globals.css'
 
-// The website's two typefaces (peopleforapause.org), under the Open Font License (app/fonts/).
+// The website's two typefaces (peopleforapause.net), under the Open Font License (app/fonts/).
 const grotesk = localFont({
   src: './fonts/schibsted-grotesk.woff2',
   weight: '400 900',

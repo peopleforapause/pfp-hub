@@ -19,7 +19,7 @@ import { isZip, stateOfZip } from './zip'
 // the website was built against: {"ok":true}, or for a form sent without JavaScript a
 // redirect to the confirmation; {"ok":false,"error":…} with 400, 429 or 500 otherwise.
 
-const CONFIRMATION_URL = 'https://peopleforapause.org/join#joined'
+const CONFIRMATION_URL = 'https://peopleforapause.net/join#joined'
 const MAX_BODY_BYTES = 16 * 1024
 
 const DAY = 24 * 60 * 60 * 1000

@@ -21,7 +21,7 @@ export function SignatureAlarmEmail({ what }: { what: 'refused' | 'signature' })
         the form tells them “Something went wrong”.
       </Paragraph>
       <Paragraph>
-        To check: sign up once on peopleforapause.org/join and look in the hub’s log on Railway for
+        To check: sign up once on peopleforapause.net/join and look in the hub’s log on Railway for
         “[join] created, through Netlify”. The hub’s README says what to do if it reads “not through
         Netlify” (Who a limit counts, 4).
       </Paragraph>

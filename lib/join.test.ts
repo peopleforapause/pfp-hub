@@ -79,7 +79,7 @@ describe('a signup', () => {
     const response = await join(jane, { accept: 'text/html,application/xhtml+xml' })
 
     expect(response.status).toBe(303)
-    expect(response.headers.get('location')).toBe('https://peopleforapause.org/join#joined')
+    expect(response.headers.get('location')).toBe('https://peopleforapause.net/join#joined')
     expect(await prisma.user.count()).toBe(1)
   })
 

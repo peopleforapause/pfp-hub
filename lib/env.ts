@@ -9,7 +9,7 @@ function required(name: string): string {
 }
 
 export const env = {
-  /** The hub's public address without a trailing slash, e.g. https://hub.peopleforapause.org. */
+  /** The hub's public address without a trailing slash, e.g. https://hub.peopleforapause.net. */
   get BETTER_AUTH_URL(): string {
     return required('BETTER_AUTH_URL').replace(/\/+$/, '')
   },

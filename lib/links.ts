@@ -1,10 +1,10 @@
 import type { GroupKind } from '@/generated/prisma/client'
 
 /** The website's privacy page: at the foot of every page, and wherever the hub asks for data. */
-export const PRIVACY_URL = 'https://peopleforapause.org/privacy/'
+export const PRIVACY_URL = 'https://peopleforapause.net/privacy/'
 
 /** The website's signup form (Spec 4): the sign-in page links it for whoever has not signed up. */
-export const JOIN_URL = 'https://peopleforapause.org/join/'
+export const JOIN_URL = 'https://peopleforapause.net/join/'
 
 /** Our events, on Luma: beside the application in the welcome email, and while one waits (P 10, 12). */
 export const EVENTS_URL = 'https://luma.com/pfp'

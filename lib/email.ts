@@ -7,7 +7,7 @@ import { env } from './env'
 // rendered here and handed to one transport.
 
 /** Replies go to this address too, unless a mail names its own Reply-To; it forwards to Felix. */
-export const FROM = 'People for a Pause <hello@peopleforapause.org>'
+export const FROM = 'People for a Pause <hello@peopleforapause.net>'
 
 export type OutgoingEmail = {
   from: string

@@ -164,7 +164,7 @@ async function main() {
   check(
     'a form posted without JavaScript is sent on to the confirmation',
     noScript.status === 303 &&
-      noScript.headers.get('location') === 'https://peopleforapause.org/join#joined',
+      noScript.headers.get('location') === 'https://peopleforapause.net/join#joined',
   )
   check('sending it again adds nobody', sql('select count(*) from users') === '1')
   const badZip = await post(
@@ -807,7 +807,7 @@ async function main() {
     'ended by an admin, it lets nobody in, and its page names the way in without it',
     ended.status === 303 &&
       endedPage.includes('This link no longer works.') &&
-      endedPage.includes('href="https://peopleforapause.org/join/"') &&
+      endedPage.includes('href="https://peopleforapause.net/join/"') &&
       !endedPage.includes('name="zip"'),
   )
   const late = await get(`/join/${token}`, { cookie: admin })

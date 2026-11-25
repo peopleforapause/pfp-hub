@@ -19,7 +19,7 @@ export function netlifySignature({
     exp: Math.floor(Date.now() / 1000) + expiresInSeconds,
     iss: 'netlify',
     netlify_id: 'd27a8952-8c61-4a91-ac81-ebf882ec1a12',
-    site_url: 'https://peopleforapause.org',
+    site_url: 'https://peopleforapause.net',
   }
   const signed = `${part(header)}.${part(claims)}`
   return `${signed}.${createHmac('sha256', secret).update(signed).digest('base64url')}`
