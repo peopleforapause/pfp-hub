@@ -496,7 +496,10 @@ export function Folded({
  * what one of them is there: "lead"; `more` follows it: a team member's roles. `dm`: the DM
  * with them, behind "Message", its icon alone beside the name (the vault's project ",create
  * messaging prototype", Spec 16 and its Uncertain choice 18), where the reader may write to
- * them (data/rules.ts, rule 62); the rows are then as tall as it.
+ * them (data/rules.ts, rule 62); the rows are then as tall as it. A row's text keeps to its cell
+ * and wraps there, inside a word too long for the cell too: a row that kept its width ran into
+ * the next one. On a phone "Message" stands at the cell's right, on a wider screen right after
+ * the text.
  */
 export function PersonList({
   people,
@@ -514,6 +517,7 @@ export function PersonList({
   return (
     <ul
       className={`grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-4 text-[15px] ${messages ? 'gap-y-1' : 'gap-y-2.5'}`}
+      data-testid="person-list"
     >
       {people.map((person) => (
         <li key={person.id} className={`flex items-center gap-2 ${messages ? 'min-h-10' : ''}`}>
@@ -523,7 +527,7 @@ export function PersonList({
           >
             {initialsOf(person.name)}
           </span>
-          <span className={messages ? 'min-w-0 flex-1 sm:flex-none' : undefined}>
+          <span className={`min-w-0 wrap-break-word ${messages ? 'flex-1 sm:flex-initial' : ''}`}>
             <Link href={person.href} className="hover:underline">
               {person.name}
             </Link>

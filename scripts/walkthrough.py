@@ -12,7 +12,8 @@ Run it from the repository's root, with the local stack up. It seeds the local d
 scripts/seeding.ts) with a link from `npm run sign-in-link`.
 
 This is what holds for any page (the project ",create hub v2", Spec 22): everyone can sign in; each of their pages
-answers, has the hub's frame and the link to the privacy page, and raises no console error; and each is
+answers, has the hub's frame and the link to the privacy page, raises no console error and has no row of a list of
+people that runs out of its cell; and each is
 screenshotted, a page of the map on a desktop screenful by screenful, as someone scrolling sees it: its map stays in
 place. An item that builds a page adds it to PAGES, for whoever has it, and what the page has to show to
 `checks`. Whoever is in the hub has the frame's tabs on every page, and nobody else has (Spec 6); whoever is signed in
@@ -2379,6 +2380,15 @@ SWITCH_LEFT_OF_INITIALS = """() => {
 }"""
 
 
+# The rows of a list of people whose name, role or "Message" stands outside the row's cell (`PersonList`): there it
+# runs into the next row.
+OUTSIDE_THEIR_CELL = """() => [...document.querySelectorAll('[data-testid=person-list] > li')].filter((row) => {
+    const cell = row.getBoundingClientRect()
+    return [...row.querySelectorAll('*')].some((part) => [...part.getClientRects()].some(
+        (box) => box.width > 0 && (box.left < cell.left - 0.5 || box.right > cell.right + 0.5)))
+}).map((row) => row.innerText)"""
+
+
 def hydrated(page):
     """Waits until React has hydrated the page `page` loaded (`HYDRATED`)."""
     page.wait_for_function(HYDRATED)
@@ -2449,6 +2459,8 @@ class Walk:
                 self.page.wait_for_function(SWITCH_LEFT_OF_INITIALS, timeout=15_000)
             except PlaywrightTimeout:
                 raise AssertionError("the switch is not left of the initials")
+        outside = self.page.evaluate(OUTSIDE_THEIR_CELL)
+        assert not outside, f"rows of a list of people run out of their cell: {outside}"
         # No field keeps the focus: its blue frame is no part of the page's colors.
         self.page.evaluate(f"{'document.activeElement?.blur(); ' if blur else ''}window.scrollTo(0, 0)")
         self.page.wait_for_timeout(200)
