@@ -5,12 +5,13 @@ import { NameField, ZipField } from '@/components/profile'
 import { Crumb } from '@/components/crumb'
 import { button, PageHead, PrivacyLink, quietAction } from '@/components/ui'
 import { ApplicationFields } from '@/components/way-in'
+import { isNamedShort } from '@/data/profiles'
 import { keptFor } from '@/lib/kept'
 import { requireInHub } from '@/lib/session'
 import { saveProfile } from '../actions'
 
-// The form of your profile (P 20), behind Edit: your name and ZIP code, and what the
-// application asked that you may change later: about you, why, the interests with "Something
+// The form of your profile (P 20), behind Edit: your name, with what members see of it, and ZIP
+// code, and what the application asked that you may change later: about you, why, the interests with "Something
 // else", the experience and the hours a week. Not whether you have been to an event, or how you
 // heard about us, which were for whoever reviewed it. A form that was not saved comes back as it was sent (`?kept=`,
 // lib/kept.ts); one without a tag picked is saved but for the tags, and says so (`?error=`).
@@ -29,7 +30,7 @@ export default async function EditProfilePage({ searchParams }: PageProps<'/me/e
         kept={kept}
         testId="profile-form"
       >
-        <NameField defaultValue={person.name} kept={kept} />
+        <NameField defaultValue={person.name} kept={kept} short={await isNamedShort(person)} />
         <ZipField defaultValue={person.zip ?? ''} kept={kept} />
         <ApplicationFields person={person} application={false} kept={kept} />
         <FormActions>

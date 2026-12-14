@@ -55,7 +55,7 @@ import {
   sendFeedback,
   setFeedbackResolved,
 } from './feedback'
-import { getProfile, listPeople, updateOwnProfile } from './profiles'
+import { getProfile, isNamedShort, listPeople, updateOwnProfile } from './profiles'
 import { setOwnDone } from './progress'
 import { getProject, listProjects, tickTaskStep } from './projects'
 import {
@@ -704,7 +704,10 @@ describe('rule 6: who reads a profile', () => {
     expect(await nameOf(stranger, admin)).toBe('Ada Admin')
     expect(await nameOf(stranger, lead)).toBe('Lea Lead')
     expect(await nameOf(stranger, otherLead)).toBe('Ola Other')
-    // Anybody else's to whoever shares nothing with them, a member of the same stream too.
+    // Anybody else's to whoever shares nothing with them, a member of the same stream too, which
+    // the form of their profile tells them.
+    for (const contact of [admin, lead, otherLead]) expect(await isNamedShort(contact)).toBe(false)
+    expect(await isNamedShort(member)).toBe(true)
     expect(await nameOf(stranger, member)).toBe('Mia M.')
     expect(await nameOf(member, applicant)).toBe('Abe A.')
     expect(await nameOf(applicant, member)).toBe('Mia M.')

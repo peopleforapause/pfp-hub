@@ -78,6 +78,9 @@ export type Outside = Exclude<Person['standing'], 'trial' | 'member'>
 /** Rule 6: a person's name as somebody reads it. */
 export type Names = (person: { id: string; name: string }) => string
 
+/** Rule 6: the contact persons, whose names everyone reads whole: admins, and whoever leads a group. */
+const CONTACTS: Prisma.UserWhereInput[] = [{ isAdmin: true }, { ledGroups: { some: {} } }]
+
 /**
  * Rule 6: how `reader` reads people's names: whole their own, an admin's and a lead's (the
  * contact persons), and of a group they manage its members' and applicants'; an admin reads
@@ -92,11 +95,20 @@ export async function namesFor(reader: Person | null): Promise<Names> {
     ? [{ id: reader.id }, { memberships: { some: { group: managedBy(reader) } } }]
     : []
   const whole = await prisma.user.findMany({
-    where: { OR: [{ isAdmin: true }, { ledGroups: { some: {} } }, ...ofReader] },
+    where: { OR: [...CONTACTS, ...ofReader] },
     select: { id: true },
   })
   const ids = new Set(whole.map(({ id }) => id))
   return (person) => (ids.has(person.id) ? person.name : shortNameOf(person.name))
+}
+
+/**
+ * Rule 6: whether the hub's members read the person's name as its first word and an initial,
+ * which the form of their profile tells them: anybody's but a contact person's.
+ */
+export async function isNamedShort(person: Person): Promise<boolean> {
+  if (!inHub(person)) return false
+  return (await prisma.user.count({ where: { id: person.id, OR: CONTACTS } })) === 0
 }
 
 /** Rule 6: people in the order of their names as they are read, then of their ids. */

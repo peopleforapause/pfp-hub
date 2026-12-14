@@ -166,20 +166,29 @@ export function MoreAnswers({
  * The fields of name and ZIP code; as they were typed, of a form that came back (`kept`). A
  * name longer than `NAME_MAX` (lib/text.ts) its form's reader refuses, and the form comes back
  * as it was typed; but a signup's, whose field takes no more (`maxLength`), as the website's.
+ * `short`: the line on who reads the name whole, on the form of one's profile, for whoever it
+ * holds for (rule 6, `isNamedShort`). It is an exception to `CLAUDE.md`, rule 5: Simon asked for
+ * it, and these are his words (the hub's feedback of 2026-12-12).
  */
 export function NameField({
   defaultValue,
   kept,
   maxLength,
+  short,
 }: {
   defaultValue: string
   kept?: Kept | null
   maxLength?: number
+  short?: boolean
 }) {
   return (
     <TextField
       name="name"
       label="Name"
+      note={
+        short &&
+        'Members in the hub see only your first name and the first letter of your last name. Please still enter your full name here.'
+      }
       defaultValue={defaultValue}
       kept={kept}
       required

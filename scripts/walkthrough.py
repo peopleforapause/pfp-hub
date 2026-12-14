@@ -484,6 +484,8 @@ def checks(w, state, path):
         if state == "direct-link":
             expect(w.tid("profile-about")).to_have_count(0)
     if path == "/me/edit":
+        # What members see of the name (Simon's feedback of 2026-12-12), for whoever leads nothing and is no admin.
+        expect(w.tid("name-note")).to_contain_text("Please still enter your full name")
         # P 20: the application's questions, but not the one on events, nor how they heard about us (2026-11-30).
         expect(w.tid("interests")).to_be_visible()
         expect(w.tid("event")).to_have_count(0)

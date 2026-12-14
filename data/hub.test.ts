@@ -129,7 +129,7 @@ import {
 } from './messages'
 import { getPerson, markActive, noteOpened, type Person } from './people'
 import { prisma } from './prisma'
-import { getProfile, listPeople, updateOwnProfile } from './profiles'
+import { getProfile, isNamedShort, listPeople, updateOwnProfile } from './profiles'
 import { setOwnDone } from './progress'
 import {
   addResource,
@@ -285,6 +285,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     leave: (person) => leave(person, open.slug, 'member'),
     getProfile: (person) => getProfile(person, member.id),
     listPeople: (person) => listPeople(person),
+    isNamedShort: (person) => isNamedShort(person),
     // The map of the whole US (rule 54).
     getMap: (person) => getMap(person, { kind: 'us' }),
     // Our next online event, the line below the title of Projects: the fixture's workshop.
