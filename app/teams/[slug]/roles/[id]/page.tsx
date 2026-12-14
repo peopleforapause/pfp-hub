@@ -6,8 +6,8 @@ import { HubFrame } from '@/components/hub-frame'
 import { Act, Foot, Pending } from '@/components/joining'
 import { Markdown } from '@/components/markdown'
 import { Crumb } from '@/components/crumb'
-import { AccessBadge, JoinTeam } from '@/components/team-card'
-import { Badge, button, MetaItem, MetaList, PageHead, textLink } from '@/components/ui'
+import { AccessBadge, JoinTeam, RoleBadge } from '@/components/team-card'
+import { button, MetaItem, MetaList, PageHead, textLink } from '@/components/ui'
 import { getRole } from '@/data/teams'
 import { openRoleLabel } from '@/lib/format'
 import { applyForRolePath, groupPath, profilePath, roleFormPath } from '@/lib/links'
@@ -35,8 +35,8 @@ export default async function RolePage({ params }: PageProps<'/teams/[slug]/role
   const { holders, team, way } = role
   const of = { slug: team.slug, role: role.id }
   const main = `${button.primary} min-w-[150px]`
-  // Their application waits: for the role, or of whoever is not in the team to the team.
-  const applied = way === 'waiting' || (way === 'team' && team.access === 'applied')
+  // An application to the team waits, of whoever is not in it.
+  const applied = way === 'team' && team.access === 'applied'
   // While there is something to press, the text stands beside a blue rule, as what a lead expects
   // of applicants does on a team's page: the button's red alone tips a phone's screenful.
   const offered = way === 'claim' || way === 'apply' || (way === 'team' && team.way !== null)
@@ -61,15 +61,7 @@ export default async function RolePage({ params }: PageProps<'/teams/[slug]/role
       </Crumb>
       <PageHead
         title={role.name}
-        badge={
-          way === 'held' ? (
-            <Badge icon="check" tone="blue">
-              Your role
-            </Badge>
-          ) : (
-            applied && <AccessBadge access="applied" />
-          )
-        }
+        badge={applied ? <AccessBadge access="applied" /> : <RoleBadge way={way} />}
         action={
           way === 'claim' ? (
             <Act action={claim} {...of} className={main} testId="claim-role">

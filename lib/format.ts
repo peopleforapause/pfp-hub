@@ -1,6 +1,7 @@
 // How the pages word names, times, distances and links.
 
 import type { InIt, Removal } from '@/data/manage'
+import type { RoleWay, TeamCard } from '@/data/teams'
 
 // What may follow a name without being a word of it: "John Smith, Jr.", "John Smith III".
 const SUFFIX = /^(?:jr|sr|ii|iii|iv|phd)\.?$/i
@@ -333,6 +334,19 @@ export function openLabel(waiting: number): string {
  */
 export function openRoleLabel(role: { byApplication: boolean }): string {
   return role.byApplication ? 'Open, by application' : 'Open'
+}
+
+/**
+ * What the button of an open role's card on its team's page says (rule 73): that it opens the
+ * role, and what the person then does there (`way`): claims it, applies for it, or, outside the
+ * team, gets into the team by its way in (`joining`). Null where there is nothing to press: they
+ * hold it, or an application of theirs waits.
+ */
+export function roleCardLabel(way: RoleWay, joining: TeamCard['way']): string | null {
+  const act = way === 'team' ? joining : way
+  if (act === 'claim') return 'View & claim'
+  if (act === 'apply') return 'View & apply'
+  return act === 'join' || act === 'admin' ? 'View & join' : null
 }
 
 // Each count that is not 0, with its noun, made plural where it is more than one, and what

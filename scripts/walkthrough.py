@@ -1710,6 +1710,12 @@ def teams_checks(w, state, path):
         expect(open_roles.locator("p")).to_have_text(["Diane Kowalski, Laura W."])
         expect(open_roles.nth(1).locator("p")).to_have_text("Diane Kowalski, Laura W.")
         expect(w.tid("open-roles").locator("h3 a").first).to_have_attribute("href", "/teams/comms/roles/comms-designer")
+        # Each has a button that opens its page too and says what one does there (rule 73; since 2026-12-14): for whoever
+        # is not in the team, its way in.
+        view = open_roles.get_by_test_id("view-role")
+        expect(view).to_have_text(["View & apply"] * 3)
+        expect(view.first).to_have_attribute("href", "/teams/comms/roles/comms-designer")
+        expect(view.first).to_have_accessible_name("View & apply: Designer")
         expect(w.page.locator("h2")).to_have_text(["Projects", "Open roles", "Members"])
         for members_only in ("resources", "create-project", "leave", "manage"):
             expect(w.tid(members_only)).to_have_count(0)
@@ -1849,6 +1855,12 @@ def teams_checks(w, state, path):
         expect(w.tid("create-project")).to_be_visible()
         expect(w.tid("card-newsletter")).to_contain_text("Your task")
         expect(w.tid("manage")).to_have_count(0)
+        # Rule 73: on each open role's card what she does there; of the one she holds and the one she waits for, that.
+        cards = w.tid("open-roles").get_by_test_id("role")
+        expect(cards.get_by_test_id("view-role")).to_have_text(["View & claim"])
+        expect(cards.nth(0).get_by_test_id("view-role")).to_have_accessible_name("View & claim: Designer")
+        expect(cards.get_by_test_id("badge")).to_have_text(["Your role", "Application sent"])
+        expect(cards.nth(1)).to_contain_text("Your role")
     if state == "active" and path == "/teams/community-engagement":
         expect(w.tid("page-head")).to_contain_text("Application sent")
         expect(w.tid("pending")).to_contain_text("Alicia usually reviews")
@@ -5219,7 +5231,7 @@ def teams(browser, width, options, shots, errors, emails):
     # Begun on the page of one of its roles, it says which (rule 73; since 2026-12-14), and the team's lead reads it first.
     new.tid("withdraw").locator("summary").click()
     new.tid("withdraw-confirm").click()
-    new.tid("open-roles").get_by_role("link", name="Designer").click()
+    new.tid("open-roles").get_by_role("link", name="View & apply: Designer").click()
     new.tid("apply").click()
     expect(new.page).to_have_url(URL + "/teams/comms/apply?role=comms-designer")
     new.tid("application-text").fill("I lay out our parish bulletin.")
@@ -5241,7 +5253,7 @@ def teams(browser, width, options, shots, errors, emails):
     admin.tid("save-role").click()
     expect(admin.tid("manage-role")).to_have_count(3)
     new.goto("/teams/madison")
-    new.tid("open-roles").get_by_role("link", name="Greeter").click()
+    new.tid("open-roles").get_by_role("link", name="View & join: Greeter").click()
     expect(new.tid("holders")).to_have_text("Open")
     greeter = new.page.url
     expect(new.tid("join")).to_have_text("Join the team")
@@ -5287,7 +5299,7 @@ def teams(browser, width, options, shots, errors, emails):
     # on and open no more, and which the team's channel says; given back, it is open again.
     claims = walk("active")
     claims.goto("/teams/comms")
-    claims.tid("open-roles").get_by_role("link", name="Designer").click()
+    claims.tid("open-roles").get_by_role("link", name="View & claim: Designer").click()
     claims.tid("claim-role").click()
     expect(claims.tid("page-head")).to_contain_text("Your role")
     expect(claims.page).to_have_url(URL + "/teams/comms/roles/comms-designer")

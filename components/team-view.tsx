@@ -6,7 +6,7 @@ import type { Person } from '@/data/people'
 import type { ProjectCard as Project } from '@/data/projects'
 import type { NearbyPerson, RoleName, TeamPage } from '@/data/teams'
 import { discordOn } from '@/lib/discord'
-import { firstNameOf, membersLabel, milesLabel } from '@/lib/format'
+import { firstNameOf, membersLabel, milesLabel, roleCardLabel } from '@/lib/format'
 import { TEAM_KINDS } from '@/lib/kinds'
 import {
   becomeGroupPath,
@@ -27,7 +27,7 @@ import { DiscordBar, Leave, Pending } from './joining'
 import { Markdown } from './markdown'
 import { ProjectCard } from './project-card'
 import { ChannelActions } from './project-view'
-import { JoinTeam, AccessBadge } from './team-card'
+import { JoinTeam, AccessBadge, RoleBadge } from './team-card'
 import { Crumb } from './crumb'
 import {
   Block,
@@ -64,7 +64,8 @@ import {
 // card that opens its page (rule 53; a section of their own since 2026-12-09, as Matilda asked,
 // below the projects, as Simon put it: the vault's items "make a team's open roles prominent on
 // its hub page" and "move a team's open roles below its projects and make the role form's box
-// say what it does"); who is in it, by what they are there,
+// say what it does"), with a button that says what one does there (`OpenRole`); who is in it, by
+// what they are there,
 // each with the roles they hold, each role opening its page (rule 53; since 2026-11-29); of a
 // local circle or a local group, whose members are "Circle members" and "Group members", below
 // them for whoever is in it or manages
@@ -161,6 +162,40 @@ function RoleLinks({ team, roles }: { team: TeamPage; roles: RoleName[] }) {
       </Link>
     </Fragment>
   ))
+}
+
+/**
+ * An open role's card: its name, who holds it, if anybody does, and at its foot a button that
+ * opens the role's page, as the whole card does, and says what one does there (rule 73;
+ * `roleCardLabel`); in its place, whoever holds the role or waits for it reads so. Nothing is
+ * claimed from here. The button is an exception to what a card is (`Card`): Simon asked for it, as
+ * Claim and Apply should show on the team's page already, in a way that says that the role comes
+ * first (2026-12-14, the vault's item "let team members claim or apply for open roles on the
+ * hub", Spec 8). In ink, as a phone's screenful holds several: in blue they tipped it to 4 times
+ * as blue as red. Whose application to the team waits reads that beside the team's name alone.
+ */
+function OpenRole({ team, role }: { team: TeamPage; role: TeamPage['openRoles'][number] }) {
+  const href = rolePath(team, role.id)
+  const label = roleCardLabel(role.way, team.way)
+  const foot = label ? (
+    <Link
+      href={href}
+      className={`${button.tool} relative`}
+      aria-label={`${label}: ${role.name}`}
+      data-testid="view-role"
+    >
+      {label}
+    </Link>
+  ) : (
+    role.way !== 'team' && <RoleBadge way={role.way} />
+  )
+  return (
+    <Card href={href} title={role.name} small testId="role">
+      <CardMeta icon="users" parts={[role.holders.join(', ') || null]} />
+      {/* At the foot, so that the buttons of a row of cards stand in one line. */}
+      {foot && <div className="mt-auto flex min-h-11 items-center pt-2">{foot}</div>}
+    </Card>
+  )
 }
 
 export function TeamView({
@@ -319,15 +354,7 @@ export function TeamView({
         <Block title="Open roles" testId="open-roles">
           <Grid>
             {team.openRoles.map((role) => (
-              <Card
-                key={role.id}
-                href={rolePath(team, role.id)}
-                title={role.name}
-                small
-                testId="role"
-              >
-                <CardMeta icon="users" parts={[role.holders.join(', ') || null]} />
-              </Card>
+              <OpenRole key={role.id} team={team} role={role} />
             ))}
           </Grid>
         </Block>

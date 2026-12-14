@@ -16,7 +16,7 @@ const BUTTON = `${SHAPE} min-h-11 border-2 px-[18px] py-2.5 text-base`
  * leads and admins get is ink, so that their tools tip no screen's balance of red and blue:
  * `ink` saves a form of Manage, `tool` is every smaller one (Manage itself, Edit, Add, a step's
  * way up and down), and an action in a row of a list, of which a page may have many ("Claim"
- * on a task's line). `danger` takes something out of the hub. `discord` is Discord's, `onDiscord`
+ * on a task's line, "View & claim" on an open role's card). `danger` takes something out of the hub. `discord` is Discord's, `onDiscord`
  * the same on Discord's blurple.
  */
 export const button = {
@@ -346,7 +346,8 @@ export function Stamp({ tone = 'red', children }: { tone?: 'red' | 'blue'; child
 
 /**
  * A card has no button: its title is a link stretched over the whole card, and the arrow only
- * says that it opens a page. `kind` says in a word what the thing is, as a stamp in the color
+ * says that it opens a page. (An open role's on its team's page has one that opens the same page:
+ * `OpenRole` in components/team-view.tsx.) `kind` says in a word what the thing is, as a stamp in the color
  * `tone`, and `status` beside it how far it is. A link inside a card needs `relative` to lie
  * above the title's, and one in `badge`, which comes before it, `z-[1]` too. `small` is a card
  * with less on it, among cards of its own kind: a template's on Resources.

@@ -140,6 +140,44 @@ export async function listTeams(person: Person): Promise<TeamLists> {
 /** A role as a team's page lists it (rule 53): its name, which opens its page. */
 export type RoleName = { id: string; name: string }
 
+/**
+ * What the person does with a role (rule 73). A member of its team: they hold it (`held`), and may
+ * give it back; of an open one, they claim it or apply for it; or their application waits
+ * (`waiting`). Anybody else, of an open one: they get into the team (`team`), by its own way in
+ * (`TeamCard.way`), where it has one for them. Null: nothing.
+ */
+export type RoleWay = 'held' | 'claim' | 'apply' | 'waiting' | 'team' | null
+
+/** What `roleWay` asks of a role, but who holds it. */
+const wayFields = (person: Person) =>
+  ({
+    several: true,
+    byApplication: true,
+    applications: { where: { userId: person.id }, select: { id: true } },
+  }) satisfies Prisma.RoleSelect
+
+/**
+ * Rule 73: what the person does with a role of the team `group`, asked once for the role's page
+ * (`getRole`) and its card on the team's (`getTeam`), so that the two never disagree.
+ */
+function roleWay(
+  person: Person,
+  group: Pick<CardRow, keyof typeof MANAGED | 'memberships'>,
+  role: {
+    several: boolean
+    byApplication: boolean
+    applications: unknown[]
+    holders: { userId: string }[]
+  },
+): RoleWay {
+  const open = isOpenRole(role)
+  if (group.memberships.at(0)?.status !== 'member') return open ? 'team' : null
+  if (role.holders.some(({ userId }) => userId === person.id)) return 'held'
+  // Whoever manages the team could give it to themselves: they claim it either way.
+  if (open && (canManage(person, group) || !role.byApplication)) return 'claim'
+  return role.applications.length > 0 ? 'waiting' : open ? 'apply' : null
+}
+
 export type TeamMember = {
   id: string
   name: string
@@ -158,9 +196,10 @@ export type TeamPage = TeamCard & {
   members: TeamMember[]
   /**
    * Its open roles, by name (rule 53): those that nobody holds, and those open to more people,
-   * each with the names of its holders who stand among its members here.
+   * each with the names of its holders who stand among its members here, and what the person
+   * does with it on its page (rule 73), which its card says.
    */
-  openRoles: (RoleName & { holders: string[] })[]
+  openRoles: (RoleName & { holders: string[]; way: RoleWay })[]
   /** Its members' (rule 3); null for everybody else but whoever manages it. */
   resources: string | null
   /** Its events whose day has not passed, the nearest first, then those without a day (rule 71). */
@@ -243,7 +282,7 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     select: {
       id: true,
       name: true,
-      several: true,
+      ...wayFields(person),
       holders: { where: HOLDS, select: { userId: true } },
     },
   })
@@ -267,12 +306,13 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     expectations,
     questions,
     members,
-    openRoles: roles.filter(isOpenRole).map(({ id, name }) => ({
-      id,
-      name,
+    openRoles: roles.filter(isOpenRole).map((role) => ({
+      id: role.id,
+      name: role.name,
       holders: members
-        .filter((member) => member.roles.some((role) => role.id === id))
+        .filter((member) => member.roles.some(({ id }) => id === role.id))
         .map((member) => member.name),
+      way: roleWay(person, row, role),
     })),
     resources: inside || manages ? resources : null,
     events: row.events.map(eventOf),
@@ -363,13 +403,8 @@ export type RolePage = RoleName & {
   open: boolean
   /** Its team's members apply for it, where they would else claim it (rule 73). */
   byApplication: boolean
-  /**
-   * What the person does here (rule 73). A member of the team: they hold it (`held`), and may
-   * give it back; of an open one, they claim it or apply for it; or their application waits
-   * (`waiting`). Anybody else, of an open one: they get into the team (`team`), by its own way in
-   * (`TeamCard.way`), where it has one for them. Null: nothing.
-   */
-  way: 'held' | 'claim' | 'apply' | 'waiting' | 'team' | null
+  /** What the person does here (rule 73). */
+  way: RoleWay
   /** Whether the person manages its team, and so changes it (Edit). */
   canManage: boolean
 }
@@ -392,13 +427,12 @@ export async function getRole(
       id: true,
       name: true,
       description: true,
-      several: true,
-      byApplication: true,
-      applications: { where: { userId: person.id }, select: { id: true } },
+      ...wayFields(person),
       group: { select: cardFields(person) },
       holders: {
         where: HOLDS,
         select: {
+          userId: true,
           membership: { select: { user: { select: { id: true, name: true, standing: true } } } },
         },
       },
@@ -409,25 +443,17 @@ export async function getRole(
   const manages = canManage(person, group)
   const own = manages || isIn(accessOf(person, group))
   const named = await namesFor(person)
-  const holders = role.holders.map(({ membership }) => membership.user)
-  const open = isOpenRole(role)
-  const way = (): RolePage['way'] => {
-    if (group.memberships.at(0)?.status !== 'member') return open ? 'team' : null
-    if (holders.some((holder) => holder.id === person.id)) return 'held'
-    // Whoever manages the team could give it to themselves: they claim it either way.
-    if (open && (manages || !role.byApplication)) return 'claim'
-    return role.applications.length > 0 ? 'waiting' : open ? 'apply' : null
-  }
   return {
     ...{ id, name, description },
     team: cardOf(person, group, new Map()),
-    holders: holders
+    holders: role.holders
+      .map(({ membership }) => membership.user)
       .filter((user) => own || inHub(user))
       .map((user) => ({ id: user.id, name: named(user) }))
       .sort(byName),
-    open,
+    open: isOpenRole(role),
     byApplication: role.byApplication,
-    way: way(),
+    way: roleWay(person, group, role),
     canManage: manages,
   }
 }

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { join, joinAsAdmin } from '@/app/projects/actions'
-import type { TeamCard as Team } from '@/data/teams'
+import type { RoleWay, TeamCard as Team } from '@/data/teams'
 import { membersLabel, milesLabel } from '@/lib/format'
 import { isLocal, TEAM_KINDS, TEAM_ACCESS, type TeamAccess } from '@/lib/kinds'
 import { applyPath, groupPath, rolePath } from '@/lib/links'
@@ -32,6 +32,15 @@ export function AccessBadge({
       {TEAM_ACCESS[access]}
     </Badge>
   )
+}
+
+/**
+ * What the person is to a role of their team (rule 73), beside its name on its page and at the
+ * foot of its card: they hold it, or an application of theirs for it waits.
+ */
+export function RoleBadge({ way }: { way: RoleWay }) {
+  if (way === 'held') return <Badge icon="check">Your role</Badge>
+  return way === 'waiting' ? <AccessBadge access="applied" /> : null
 }
 
 /**

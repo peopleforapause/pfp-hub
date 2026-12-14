@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { roleCardLabel } from '@/lib/format'
 import { historyNaming } from '@/test/history'
 import { createGroup, createMembership, createPerson, secondsAgo } from '@/test/factories'
 import { deletePersonRow, personToDelete } from './deletion'
@@ -63,9 +64,28 @@ const applicants = async ({ id }: { id: string }) =>
     .map(({ membership }) => membership.user.name)
     .sort()
 
-/** What the role's page has for each of these people to do. */
+/**
+ * What the role's page has for each of these people to do; its card on the team's page, which
+ * stands there while it is open, says the same.
+ */
 const ways = async (one: { id: string }, people: Person[], slug = 'comms') =>
-  Promise.all(people.map(async (person) => (await getRole(person, slug, one.id))?.way))
+  Promise.all(
+    people.map(async (person) => {
+      const page = await getRole(person, slug, one.id)
+      const card = (await getTeam(person, slug))?.openRoles.find(({ id }) => id === one.id)
+      expect(card?.way).toBe(page?.open ? page.way : undefined)
+      return page?.way
+    }),
+  )
+
+/** What the button on the role's card says to each of these people (`roleCardLabel`). */
+const buttons = async (one: { id: string }, people: Person[], slug = 'comms') =>
+  Promise.all(
+    people.map(async (person) => {
+      const team = (await getTeam(person, slug))!
+      return roleCardLabel(team.openRoles.find(({ id }) => id === one.id)!.way, team.way)
+    }),
+  )
 
 beforeEach(async () => {
   admin = await createPerson({ name: 'Ada Admin', isAdmin: true, email: 'ada@example.com' })
@@ -110,6 +130,35 @@ describe('rule 73: a team’s members claim its open roles', () => {
     expect(await claimRole(member, press.id)).toBeNull()
     expect(await claimRole(trial, press.id)).toBeNull()
     expect(await holders(press)).toEqual(['Tom Trial'])
+  })
+
+  it('says on the role’s card on the team’s page what its page has one do (since 2026-12-14)', async () => {
+    const writer = await role('Writer', { several: true })
+    const press = await role('Press officer', { byApplication: true })
+    const note = await role('Note taker', { team: circle })
+    const people = [member, trial, teamLead]
+    expect(await buttons(writer, people)).toEqual(['View & claim', 'View & claim', 'View & claim'])
+    // Whoever manages the team claims one by application too.
+    expect(await buttons(press, people)).toEqual(['View & apply', 'View & apply', 'View & claim'])
+    // Outside the team, its way in, whatever the role's; none while an application to it waits.
+    for (const one of [writer, press]) {
+      expect(await buttons(one, [outsider, admin, waiting])).toEqual([
+        'View & apply',
+        'View & join',
+        null,
+      ])
+    }
+    expect(await buttons(note, [outsider, member], 'boise')).toEqual([
+      'View & join',
+      'View & claim',
+    ])
+    // Theirs, or an application of theirs for it waits: nothing to press.
+    await claimRole(member, writer.id)
+    await applyForRole(member, press.id, 'I wrote for our paper.')
+    expect(await ways(writer, [member])).toEqual(['held'])
+    expect(await ways(press, [member])).toEqual(['waiting'])
+    expect(await buttons(writer, [member, trial])).toEqual([null, 'View & claim'])
+    expect(await buttons(press, [member, trial])).toEqual([null, 'View & apply'])
   })
 
   it('takes one that is open to more people for as many as claim it', async () => {
