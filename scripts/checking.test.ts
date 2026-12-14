@@ -64,9 +64,7 @@ describe('the accounts of a check', () => {
     expect(hasMessaging(one)).toBe(false)
     vi.stubEnv('MESSAGING_FOR', `${ONE},${TWO}`)
     expect(await listConversations(two)).toEqual({
-      teams: [],
-      projects: [{ id: project.id, kind: 'project', name: 'TEST project', last: null, unread: 0 }],
-      dms: [],
+      rows: [{ id: project.id, kind: 'project', name: 'TEST project', last: null, unread: 0 }],
       threads: [],
     })
     expect(await sendMessage(one, project.id, 'Hello')).toBe('sent')

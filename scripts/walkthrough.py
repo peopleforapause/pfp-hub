@@ -598,8 +598,9 @@ def names_check(w, email):
 
 def messages_checks(w, state, path):
     """Messages (the vault's project ",implement messaging in the hub", Spec 23; rules 56 and 57), as the seed's people
-    meet it: the list of their conversations, their teams', their projects' and their DMs', each with its newest message,
-    and the unread ones with their count, which the tab adds up (M 7, 12)."""
+    meet it: the one list of their conversations, their teams', their projects' and their DMs', the newest first (the
+    vault's item "sort the hub's messages list by recency instead of by kind"), each with what it is and its newest
+    message, and the unread ones with their count, which the tab adds up (M 7, 12)."""
     if path != "/messages":
         return
     expect(w.tid("tab-messages")).to_have_attribute("aria-current", "page")
@@ -607,30 +608,33 @@ def messages_checks(w, state, path):
     rows = w.tid("row")
     names = w.tid("row-name")
     counts = w.tid("row-count")
-    sections = w.tid("conversation-list").locator("h2")
     if state == "active":
-        # Laura: two teams and four projects, not the project she waits on, nor a team she applied to; and her DMs,
-        # the newest first: Isaac's question, which she has not read, Hannah's, Renee's.
-        expect(sections).to_have_text(["Teams", "Projects", "Direct messages"])
+        # Laura: two teams and four projects, not the project she waits on, nor a team she applied to; and her DMs with
+        # Isaac, whose question she has not read, with Hannah and with Renee. What she has not read stands no higher for
+        # it, and the project nobody has written in yet stands last.
         expect(names).to_have_text(
             [
-                "Asheville circle",
-                "Comms team",
-                "A talk for churches and civic clubs",
-                "Meet your representative",
                 "Movie night",
-                "Newsletter",
                 "Isaac B.",
+                "Asheville circle",
+                "Meet your representative",
+                "Comms team",
+                "Newsletter",
                 "Hannah Brandt",
                 "Renee Calloway",
+                "A talk for churches and civic clubs",
             ]
         )
-        expect(rows.nth(4)).to_have_attribute("href", CHANNELS["movie-night"])
-        expect(rows.nth(6)).to_have_attribute("href", DMS["isaac"])
-        expect(rows.nth(6).get_by_test_id("row-line")).to_have_text(
+        expect(w.tid("row-kind")).to_have_text(
+            ["Project", "DM", "Team", "Project", "Team", "Project", "DM", "DM", "Project"]
+        )
+        expect(rows.nth(0)).to_have_attribute("href", CHANNELS["movie-night"])
+        expect(rows.nth(1)).to_have_attribute("href", DMS["isaac"])
+        expect(rows.nth(1).get_by_test_id("row-line")).to_have_text(
             re.compile(r"^Isaac: Hi, I’m in Greenville")
         )
-        expect(rows.nth(7).get_by_test_id("row-line")).to_have_text("You: perfect, Curtis can do Facebook")
+        expect(rows.nth(6).get_by_test_id("row-line")).to_have_text("You: perfect, Curtis can do Facebook")
+        expect(rows.nth(8).get_by_test_id("row-line")).to_have_count(0)
         # Threads at the top (the prototype's Spec 9): the poster's has Hannah's and Priya's newest replies unread.
         expect(w.tid("row-threads").get_by_test_id("row-count")).to_have_text("1")
         expect(counts).to_have_text(["1", "1", "1", "1"])
@@ -639,27 +643,27 @@ def messages_checks(w, state, path):
         # Hannah, the prototype's Dana: the Asheville group's two newest messages and Priya's question are unread.
         expect(names).to_have_text(
             [
-                "Asheville circle",
-                "A talk for churches and civic clubs",
-                "Movie night",
                 "Priya R.",
+                "Movie night",
+                "Asheville circle",
                 "Laura W.",
                 "Deleted account",
                 "Renee Calloway",
+                "A talk for churches and civic clubs",
             ]
         )
-        expect(rows.nth(0).get_by_test_id("row-count")).to_have_text("2")
-        expect(rows.nth(3).get_by_test_id("row-count")).to_have_text("1")
-        expect(rows.nth(3).get_by_test_id("row-line")).to_have_text(re.compile(r"^Priya: also, do you have"))
+        expect(rows.nth(0).get_by_test_id("row-count")).to_have_text("1")
+        expect(rows.nth(0).get_by_test_id("row-line")).to_have_text(re.compile(r"^Priya: also, do you have"))
+        expect(rows.nth(2).get_by_test_id("row-count")).to_have_text("2")
         # Somebody who deleted their account since (M 6): what both wrote stays, theirs under "Deleted account".
-        expect(rows.nth(5).get_by_test_id("row-line")).to_have_text(re.compile(r"^You: We’ll miss you too"))
-        expect(rows.nth(6).get_by_test_id("row-line")).to_have_text("You: thank you!!")
+        expect(rows.nth(4).get_by_test_id("row-line")).to_have_text(re.compile(r"^You: We’ll miss you too"))
+        expect(rows.nth(5).get_by_test_id("row-line")).to_have_text("You: thank you!!")
         # And Priya's newest reply about the poster, in a thread she wrote in (the prototype's Uncertain choice 2).
         expect(w.tid("row-threads").get_by_test_id("row-count")).to_have_text("1")
         expect(w.tid("unread-count")).to_have_text("3")
     if state == "group-lead":
         # Walt: the group he leads and its project; not his project that has ended (M 4.5).
-        expect(names).to_have_text(["Greenville for a Pause", "Saturday market table"])
+        expect(names).to_have_text(["Saturday market table", "Greenville for a Pause"])
         expect(w.tid("unread-count")).to_have_count(0)
         expect(w.tid("row-threads")).to_have_count(0)
     if state in ("accepted-nearby", "admin"):
@@ -673,8 +677,8 @@ def messages_checks(w, state, path):
         expect(w.tid("placeholder")).to_have_count(0)
     elif state == "admin":
         # Renee: her DMs with Laura and Hannah, below what gets her a channel.
-        expect(sections).to_have_text(["Direct messages"])
         expect(names).to_have_text(["Laura Whitfield", "Hannah Brandt"])
+        expect(w.tid("row-kind")).to_have_text(["DM", "DM"])
         expect(counts).to_have_count(0)
     if state != "accepted-nearby":
         if w.width == "desktop":
@@ -2847,7 +2851,7 @@ def messages(browser, width, options, shots, errors, emails):
     plain.tid("sign-in").click()
     plain.page.goto(URL + "/messages")
     expect(plain.tid("row-name")).to_have_text(
-        ["Asheville circle", "Movie night", "T-shirts and stickers", "Hannah Brandt"]
+        ["Movie night", "Hannah Brandt", "Asheville circle", "T-shirts and stickers"]
     )
     plain.tid("row").filter(has=plain.tid("row-name").get_by_text("Movie night", exact=True)).click()
     expect(plain.page).to_have_url(URL + movie)
@@ -2876,7 +2880,7 @@ def messages(browser, width, options, shots, errors, emails):
     expect(plain.tid("message-text")).to_have_text(["Do you still have the projector from your shop?"])
     plain.page.goto(URL + "/messages")
     expect(plain.tid("row-name")).to_have_text(
-        ["Asheville circle", "Movie night", "T-shirts and stickers", "Curtis O.", "Hannah Brandt"]
+        ["Curtis O.", "Hannah Brandt", "Movie night", "Asheville circle", "T-shirts and stickers"]
     )
     plain.close()
 
@@ -2903,6 +2907,7 @@ def direct(browser, width, options, shots, errors, emails):
     priya.goto("/messages")
     from_hannah = priya.tid("row").filter(has=priya.tid("row-name").get_by_text("Hannah Brandt", exact=True))
     expect(from_hannah.get_by_test_id("row-count")).to_have_count(0)
+    expect(priya.tid("row-name").first).to_have_text("Curtis O.")
 
     # The Asheville group's two newest messages are unread (and so, since `messages`, are Movie night's newest and
     # what Priya sent her, and Priya's reply about the poster): the New line stands above the first of them, and once
@@ -2939,7 +2944,8 @@ def direct(browser, width, options, shots, errors, emails):
     other.close()
 
     # Priya's question (M 5): its New line; Hannah answers, by Enter on a keyboard, by the button on a phone, where
-    # Enter is a new line (the prototype's Uncertain choice 6). Priya's list shows it by itself, bold with its count.
+    # Enter is a new line (the prototype's Uncertain choice 6). Priya's list shows it by itself, first, bold with its
+    # count.
     hannah.goto("/messages")
     hannah.tid("row").filter(has=hannah.tid("row-name").get_by_text("Priya R.", exact=True)).click()
     expect(hannah.page).to_have_url(URL + DMS["priya"])
@@ -2969,6 +2975,7 @@ def direct(browser, width, options, shots, errors, emails):
     expect(box).to_have_value("")
     expect(from_hannah.get_by_test_id("row-count")).to_have_text("1", timeout=10_000)
     expect(from_hannah.get_by_test_id("row-line")).to_have_text("Hannah: I have one from the move it’s on the porch")
+    expect(priya.tid("row-name").first).to_have_text("Hannah Brandt")
     expect(priya.tid("unread-count")).to_have_text(re.compile(r"\d"))
     hannah.shot("month-end-messages-dm")
 
@@ -3039,7 +3046,7 @@ def direct(browser, width, options, shots, errors, emails):
     expect(hannah.tid("message-text")).to_have_text(["Hi Curtis! Laura says you have a projector?"])
     expect(hannah.tid("dm-start")).to_have_count(0)
     hannah.goto("/messages")
-    expect(hannah.tid("row-name").nth(3)).to_have_text("Curtis O.")
+    expect(hannah.tid("row-name").first).to_have_text("Curtis O.")
     # None with oneself.
     assert priya.context.request.get(URL + DMS["priya"]).status == 404, "a DM with oneself"
     hannah.close()

@@ -244,12 +244,14 @@ export type ThreadCard = {
 }
 
 /**
- * The person's list (M 4.1, 5; the prototype's Spec 9 and its Uncertain choice 10): the
- * channels of their teams and of their projects, by name, and their DMs that have a message,
- * the newest first; and the threads they follow, unread first, then the newest (`threads`),
- * which stand under Threads at the top.
+ * The person's list (M 4.1, 5; the prototype's Uncertain choice 10): the channels of their teams
+ * and projects and their DMs that have a message, all in one (`rows`), by the time each shows,
+ * the newest first, whatever is unread, and at its end the channels without a message, by name
+ * (since 2026-12-14, before which teams, projects and DMs stood apart; the vault's item "sort the
+ * hub's messages list by recency instead of by kind"); and the threads they follow, unread first,
+ * then the newest (`threads`), which stand under Threads at the top.
  */
-export type ConversationList = { teams: Row[]; projects: Row[]; dms: Row[]; threads: ThreadCard[] }
+export type ConversationList = { rows: Row[]; threads: ThreadCard[] }
 
 /** Who wrote a message, or whom the hub's line names. `inHub`: their profile opens (rule 6). */
 type Who = { id: string; name: string; inHub: boolean }
@@ -1322,19 +1324,17 @@ function lastOf(person: Person, named: Names, standing: Standing | undefined): R
 }
 
 /**
- * Rules 56 and 57: the person's list (M 4.1, 5; the prototype's Spec 9): the channels of the
- * teams and projects they are a member of or lead, by name, and their DMs that have a
- * message, the newest first; each with its newest message and how much of it is unread; and
- * the threads they follow (the module's head). Null for whoever has no messaging (rule 55).
+ * Rules 56 and 57: the person's list (`ConversationList`): the channels of the teams and
+ * projects they are a member of or lead, and their DMs that have a message, the newest first;
+ * each with its newest message and how much of it is unread; and the threads they follow (the
+ * module's head). Null for whoever has no messaging (rule 55).
  */
 export async function listConversations(person: Person): Promise<ConversationList | null> {
   if (!hasMessaging(person)) return null
-  const list: ConversationList = { teams: [], projects: [], dms: [], threads: [] }
   const named = await namesFor(person)
-  list.threads = await threadsOf(person, named)
+  const threads = await threadsOf(person, named)
   const groups = await prisma.group.findMany({
     where: listed(person),
-    orderBy: [{ name: 'asc' }, { id: 'asc' }],
     select: { id: true, kind: true, name: true },
   })
   const ids = groups.map(({ id }) => id)
@@ -1343,17 +1343,16 @@ export async function listConversations(person: Person): Promise<ConversationLis
     Prisma.sql`c.group_id = ANY(${ids}::text[]) OR c.first_id = ${person.id} OR c.second_id = ${person.id}`,
   )
   const ofGroup = new Map(standings.map((standing) => [standing.groupId, standing]))
-  for (const { id, kind, name } of groups) {
+  const channels = groups.map(({ id, kind, name }): Row => {
     const standing = ofGroup.get(id)
-    const row: Row = {
+    return {
       id,
       kind: isTeam(kind) ? 'team' : 'project',
       name,
       last: lastOf(person, named, standing),
       unread: standing?.unread ?? 0,
     }
-    ;(row.kind === 'team' ? list.teams : list.projects).push(row)
-  }
+  })
   // A DM whose other person deleted their account has none, and is named by its own id (M 6).
   const dms = standings.filter((standing) => standing.groupId === null && standing.at)
   const others = await prisma.user.findMany({
@@ -1361,17 +1360,19 @@ export async function listConversations(person: Person): Promise<ConversationLis
     select: { id: true, name: true },
   })
   const names = new Map(others.map((other) => [other.id, named(other)]))
-  list.dms = dms
-    .sort((a, b) => b.at!.getTime() - a.at!.getTime())
-    .map((standing) => ({
-      id: standing.otherId ?? standing.id,
-      kind: 'dm' as const,
-      name: standing.otherId ? (names.get(standing.otherId) ?? '') : DELETED_ACCOUNT,
-      last: lastOf(person, named, standing),
-      unread: standing.unread,
-      ...(!standing.otherId && { deleted: true as const }),
-    }))
-  return list
+  const direct = dms.map((standing): Row => ({
+    id: standing.otherId ?? standing.id,
+    kind: 'dm',
+    name: standing.otherId ? (names.get(standing.otherId) ?? '') : DELETED_ACCOUNT,
+    last: lastOf(person, named, standing),
+    unread: standing.unread,
+    ...(!standing.otherId && { deleted: true as const }),
+  }))
+  const at = ({ last }: Row) => last?.at.getTime() ?? 0
+  return {
+    rows: [...channels, ...direct].sort((a, b) => at(b) - at(a) || byName(a, b)),
+    threads,
+  }
 }
 
 /**

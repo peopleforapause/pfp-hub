@@ -394,7 +394,9 @@ describe('the seed', () => {
     // rally's lead of the prototype is her in Movie night, which she created.
     const laura = await person('laura')
     const lauras = (await listConversations(laura))!
-    expect([...lauras.teams, ...lauras.projects].map(({ name }) => name).sort()).toEqual([
+    const inGroups = (rows: typeof lauras.rows) =>
+      rows.filter(({ kind }) => kind !== 'dm').map(({ name }) => name)
+    expect(inGroups(lauras.rows).sort()).toEqual([
       'A talk for churches and civic clubs',
       'Asheville circle',
       'Comms team',
@@ -405,7 +407,7 @@ describe('the seed', () => {
     // Marcus, just accepted, and Renee, the admin, are in none; Renee wrote in one she manages.
     for (const key of ['marcus', 'renee'] as const) {
       const theirs = (await listConversations(await person(key)))!
-      expect([...theirs.teams, ...theirs.projects]).toEqual([])
+      expect(inGroups(theirs.rows)).toEqual([])
     }
     const renee = await person('renee')
     expect(
@@ -491,12 +493,7 @@ describe('the seed', () => {
     expect(answered?.messages[0].card).toMatchObject({ kind: 'feedback', feedback: 'question' })
     expect(answered?.messages.slice(1).map(({ card }) => card)).toEqual([null])
     const hannah = (await listConversations(await person('hannah')))!
-    const unread = Object.fromEntries(
-      [...hannah.teams, ...hannah.projects, ...hannah.dms].map(({ name, unread }) => [
-        name,
-        unread,
-      ]),
-    )
+    const unread = Object.fromEntries(hannah.rows.map(({ name, unread }) => [name, unread]))
     // Each by name as she reads it (rule 6): she manages nothing, and Renee is an admin.
     expect(unread).toMatchObject({
       'Asheville circle': 2,
@@ -506,16 +503,19 @@ describe('the seed', () => {
       'Renee Calloway': 0,
       'Deleted account': 0,
     })
-    // Her DMs, the newest first.
-    expect(hannah.dms.map(({ name }) => name)).toEqual([
+    // Her channels and her DMs in one, the newest first.
+    expect(hannah.rows.map(({ name }) => name)).toEqual([
       'Priya R.',
+      'Movie night',
+      'Asheville circle',
       'Laura W.',
       'Deleted account',
       'Renee Calloway',
+      'A talk for churches and civic clubs',
     ])
     // What somebody wrote who deleted their account since (M 6): in the Asheville group's channel
     // and in their DM with Hannah, under "Deleted account", with nothing else of them left.
-    const gone = hannah.dms.find(({ deleted }) => deleted)!
+    const gone = hannah.rows.find(({ deleted }) => deleted)!
     expect(await getDm(await person('hannah'), gone.id)).toMatchObject({
       other: { name: 'Deleted account', deleted: true },
       writes: false,

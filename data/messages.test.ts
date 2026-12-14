@@ -70,7 +70,7 @@ import {
 } from './messages'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { getProfile, listPeople } from './profiles'
+import { byName, getProfile, listPeople } from './profiles'
 import {
   createProject,
   endProject,
@@ -95,13 +95,15 @@ let team: { id: string; slug: string }, project: { id: string; slug: string }
 let calls: { id: string; slug: string }
 
 const fresh = (person: Person) => prisma.user.findUniqueOrThrow({ where: { id: person.id } })
-const rowsOf = (list: ConversationList | null) =>
-  list ? [...list.teams, ...list.projects, ...list.dms] : []
-/** The channels of the person's list, teams' then projects', each by name. */
+const rowsOf = (list: ConversationList | null) => list?.rows ?? []
+/** The channels of the person's list, by name: which they are, whatever their order there. */
 const channelsOf = async (person: Person) => {
   const list = await listConversations(person)
-  return list && [...list.teams, ...list.projects]
+  return list && list.rows.filter(({ kind }) => kind !== 'dm').sort(byName)
 }
+/** The DMs of the person's list, in its order. */
+const dmsOf = async (person: Person) =>
+  rowsOf(await listConversations(person)).filter(({ kind }) => kind === 'dm')
 const names = (rows: { name: string }[] | null) => rows?.map(({ name }) => name) ?? null
 const texts = async (person: Person, id: string) =>
   (await getChannel(person, id))?.messages.map(({ text }) => text) ?? null
@@ -392,12 +394,11 @@ describe('rule 56: a team and a project have a channel, for whoever is in it or 
   it('stands in the list of its members and its lead, by name, and in no list of whoever only manages it', async () => {
     const none = { last: null, unread: 0 }
     expect(await listConversations(member)).toEqual({
-      teams: [{ id: team.id, name: 'Asheville', kind: 'team', ...none }],
-      projects: [
+      rows: [
+        { id: team.id, name: 'Asheville', kind: 'team', ...none },
         { id: calls.id, name: 'Calls', kind: 'project', ...none },
         { id: project.id, name: 'Movie night', kind: 'project', ...none },
       ],
-      dms: [],
       threads: [],
     })
     // The team's lead, who manages its project without being in it; an admin, in nothing.
@@ -412,6 +413,47 @@ describe('rule 56: a team and a project have a channel, for whoever is in it or 
     await prisma.membership.deleteMany({ where: { userId: creator.id, groupId: project.id } })
     expect(names(await channelsOf(creator))).toEqual(['Asheville'])
     expect(await sendMessage(creator, project.id, 'From outside')).toBe('sent')
+  })
+
+  it('lists channels and DMs in one, the newest message first, whatever is unread (the vault’s item "sort the hub’s messages list by recency instead of by kind")', async () => {
+    const list = async () =>
+      rowsOf(await listConversations(member)).map(({ name, unread }) => [name, unread])
+    const inTeam = await wrote(lead, team.id, 'In the team', 300)
+    const direct = await wroteTo(stranger, member, 'A DM', 200)
+    const newest = await wrote(creator, project.id, 'In the project', 100)
+    // A DM between two channels, and the channel without a message last.
+    expect(await list()).toEqual([
+      ['Movie night', 1],
+      ['Stranger', 1],
+      ['Asheville', 1],
+      ['Calls', 0],
+    ])
+    // Read, it stays above what is unread.
+    expect(await markRead(member, newest.id)).toBe(true)
+    expect((await list())[0]).toEqual(['Movie night', 0])
+    // A reply moves its channel where it stands in the channel too, as the row then shows it.
+    await replied(lead, inTeam, 'In the thread', 50)
+    expect((await list())[0]).toEqual(['Movie night', 0])
+    await replied(lead, inTeam, 'And in the channel', 40, true)
+    expect((await list())[0]).toEqual(['Asheville', 2])
+    // So does a line of the hub's, which counts as unread for nobody but a lead.
+    const { id: conversationId } = await prisma.conversation.create({ data: { groupId: calls.id } })
+    await prisma.message.create({
+      data: { conversationId, text: '', line: 'joined', personId: stranger.id },
+    })
+    expect((await list())[0]).toEqual(['Calls', 0])
+    // Written at the same moment: by name.
+    await prisma.message.deleteMany({ where: { threadId: inTeam.id } })
+    await prisma.message.updateMany({
+      where: { id: { in: [inTeam.id, direct.id] } },
+      data: { createdAt: secondsAgo(250) },
+    })
+    expect(await list()).toEqual([
+      ['Calls', 0],
+      ['Movie night', 0],
+      ['Asheville', 1],
+      ['Stranger', 1],
+    ])
   })
 
   it('leaves a hidden group’s channel to whoever manages it alone', async () => {
@@ -769,10 +811,10 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
   })
 
   it('stands in the list of its two people once it has a message, the newest first', async () => {
-    expect((await listConversations(member))?.dms).toEqual([])
+    expect(await dmsOf(member)).toEqual([])
     await wroteTo(stranger, member, 'Older', 120)
     await wroteTo(member, admin, 'Newer', 60)
-    expect((await listConversations(member))?.dms).toMatchObject([
+    expect(await dmsOf(member)).toMatchObject([
       {
         id: admin.id,
         kind: 'dm',
@@ -788,10 +830,10 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
         unread: 1,
       },
     ])
-    expect(names((await listConversations(lead))?.dms ?? null)).toEqual([])
+    expect(await dmsOf(lead)).toEqual([])
     // A DM whose messages are all gone stands in no list.
     await prisma.message.deleteMany({ where: { text: 'Newer' } })
-    expect(names((await listConversations(member))?.dms ?? null)).toEqual(['Stranger'])
+    expect(names(await dmsOf(member))).toEqual(['Stranger'])
   })
 
   it('tells both of its people, on every page of theirs, and nobody else', async () => {
@@ -823,7 +865,7 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
         { text: 'Yours to me', author: { id: stranger.id }, byDeletedAccount: false },
       ],
     })
-    expect((await listConversations(stranger))?.dms).toMatchObject([
+    expect(await dmsOf(stranger)).toMatchObject([
       { name: 'Lead', last: { by: 'You', text: 'To somebody else' } },
       { id: dm.id, kind: 'dm', name: 'Deleted account', deleted: true, unread: 0 },
     ])
@@ -845,7 +887,7 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
     expect(await historySaying('Mine to you')).toBe(0)
     expect(await historySaying('Yours to me')).toBe(0)
     expect(await historyNaming(dm.id)).toBe(0)
-    expect((await listConversations(lead))?.dms).toMatchObject([
+    expect(await dmsOf(lead)).toMatchObject([
       {
         name: 'Deleted account',
         deleted: true,
@@ -1289,9 +1331,12 @@ describe('what one person sends (Spec 14)', () => {
     expect(await sendDm(member, stranger.id, long)).toBe('sent')
     expect(await texts(lead, team.id)).toEqual([long])
     const list = (await listConversations(member))!
-    const [row] = list.teams
-    expect(row.last).toMatchObject({ by: 'You', text: 'A long message. '.repeat(13).slice(0, 200) })
-    expect(list.dms[0].last?.text).toHaveLength(200)
+    const [direct, channel] = list.rows
+    expect(channel.last).toMatchObject({
+      by: 'You',
+      text: 'A long message. '.repeat(13).slice(0, 200),
+    })
+    expect(direct.last?.text).toHaveLength(200)
     expect(list.threads[0].title).toHaveLength(205)
     expect(JSON.stringify(list).length).toBeLessThan(5000)
   })
@@ -1372,9 +1417,11 @@ describe('what deleting an account takes of messaging, and what history keeps (S
       byDeletedAccount: true,
       edited: true,
     })
-    expect((await listConversations(manager))?.projects).toMatchObject([
-      { name: 'Movie night', last: { by: 'Deleted account', text: 'Mine, two' }, unread: 0 },
-    ])
+    expect((await channelsOf(manager))?.at(-1)).toMatchObject({
+      name: 'Movie night',
+      last: { by: 'Deleted account', text: 'Mine, two' },
+      unread: 0,
+    })
     // History names them nowhere, and holds no word of theirs: not what stands, not what it said
     // before the edit, not what they deleted. What the lead wrote stays the lead's.
     expect(await historyNaming(member.id)).toBe(0)
@@ -1463,14 +1510,14 @@ describe('what deleting an account takes of messaging, and what history keeps (S
     expect(await shown(lead, team.id, two)).toMatchObject({
       reactions: [{ emoji: '🎉', count: 1 }],
     })
-    const toLead = (await listConversations(lead))!.dms.find(({ deleted }) => deleted)!
+    const toLead = (await dmsOf(lead)).find(({ deleted }) => deleted)!
     expect(await getDm(lead, toLead.id)).toMatchObject({
       writes: false,
       messages: [{ text: 'Gamma words seven', card: { kind: 'group' } }],
     })
-    expect(
-      (await listConversations(stranger))!.dms.map(({ name, last }) => [name, last?.text]),
-    ).toEqual([['Deleted account', 'The stranger to Quinn']])
+    expect((await dmsOf(stranger)).map(({ name, last }) => [name, last?.text])).toEqual([
+      ['Deleted account', 'The stranger to Quinn'],
+    ])
   })
 
   it('deletes a person with all they wrote by the command: their messages, an answered one as "Message deleted", and their DMs whole, also from history (M 6)', async () => {
@@ -1499,7 +1546,7 @@ describe('what deleting an account takes of messaging, and what history keeps (S
     expect(await thread(lead, team.id, asks)).toEqual([])
     expect(await prisma.message.count({ where: { id: alone } })).toBe(0)
     expect(await prisma.conversation.count({ where: { groupId: null } })).toBe(0)
-    expect((await listConversations(stranger))?.dms).toEqual([])
+    expect(await dmsOf(stranger)).toEqual([])
     expect(await historyNaming(member.id)).toBe(0)
     expect(await historySaying(', to go')).toBe(0)
     // The stranger's reaction in the DM went with it from history; the lead's to a message of
@@ -2556,8 +2603,7 @@ describe('rule 6 in messaging: a person’s name as its reader reads it (since 2
     expect((await shown(lead, team.id, answer))?.mentions).toEqual(['Cora Creator'])
     expect((await shown(member, team.id, answer))?.mentions).toEqual(['Cora C.'])
     expect((await getDm(member, creator.id))?.other.name).toBe('Cora C.')
-    const list = await listConversations(member)
-    expect(list?.dms.map(({ name }) => name)).toEqual(['Cora C.'])
+    expect(names(await dmsOf(member))).toEqual(['Cora C.'])
     // Nothing that Mia's pages are given holds Cora's last name.
     for (const read of [
       getChannel(member, team.id),
@@ -2927,11 +2973,7 @@ describe('rule 62: what messaging adds to the hub’s other pages (M 31, 2.3, 34
     // What Messages counts beside its tab (unreadCount in components/messages/view.tsx).
     const onMessages = async (person: Person) => {
       const list = (await listConversations(person))!
-      const rows = [...list.teams, ...list.projects, ...list.dms]
-      return (
-        rows.filter(({ unread }) => unread > 0).length +
-        list.threads.filter(({ unread }) => unread > 0).length
-      )
+      return [...list.rows, ...list.threads].filter(({ unread }) => unread > 0).length
     }
     const alike = async () => {
       for (const person of people) {

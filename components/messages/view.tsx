@@ -140,9 +140,8 @@ export function unreadCount(list: ConversationList, open: Open | null): number {
   const opened = openKey(open)
   const thread = openThread(open)
   return (
-    [...list.teams, ...list.projects, ...list.dms].filter(
-      (row) => row.unread > 0 && keyOf(row) !== opened,
-    ).length + list.threads.filter((card) => card.unread > 0 && card.id !== thread).length
+    list.rows.filter((row) => row.unread > 0 && keyOf(row) !== opened).length +
+    list.threads.filter((card) => card.unread > 0 && card.id !== thread).length
   )
 }
 
@@ -167,9 +166,8 @@ export function MessagesView({
   /** The message the page has open to edit, by its id (`editPath`). */
   edit?: string | null
 }) {
-  const rows = list.teams.length + list.projects.length + list.dms.length + list.threads.length
   // Nothing to list and nothing open: the list's pane alone, at every width.
-  const nothing = rows === 0 && !open
+  const nothing = list.rows.length + list.threads.length === 0 && !open
   const channel = open && 'channel' in open ? open : null
   const thread = channel?.thread ?? null
   // The page's address as it stands, but for an edit: where a form leads back to.
@@ -197,8 +195,9 @@ export function MessagesView({
       className="flex min-h-0 w-full flex-1 border-line bg-paper lg:border-x"
       data-testid="messages-page"
     >
+      {/* Scrolled, it stays so as a message moves its row up: a browser's scroll anchoring would go with the row. */}
       <aside
-        className={`${open ? 'hidden' : 'flex'} min-h-0 w-full flex-col overflow-y-auto border-line bg-paper-2 lg:flex ${nothing ? '' : 'lg:w-[360px] lg:flex-none lg:border-r'}`}
+        className={`${open ? 'hidden' : 'flex'} min-h-0 w-full flex-col overflow-y-auto border-line bg-paper-2 [overflow-anchor:none] lg:flex ${nothing ? '' : 'lg:w-[360px] lg:flex-none lg:border-r'}`}
         data-testid="conversation-list"
       >
         <ConversationsList list={list} open={openKey(open)} now={now} zone={zone} wide={nothing} />
@@ -268,11 +267,12 @@ export function MessagesView({
 /**
  * The left pane on a laptop, Messages' first screen on a phone (the prototype's Spec 9): the
  * threads one follows, behind one row at the top, then one's teams', projects' and direct
- * messages' conversations, each with its newest message and when it was written, an unread one
- * bold, with its count in blue. For whoever is in no team or project, at its top, what gets them
- * a channel (its Spec 17), also once they have a DM (its Uncertain choice 27). `wide`: Messages
- * holds nothing, and the list is all there is. At its foot, at the left, the privacy page, which
- * the frame's foot has on every other page.
+ * messages' conversations in one list, the newest first (`ConversationList`), each with what it
+ * is, its newest message and when it was written, an unread one bold, with its count in blue.
+ * For whoever is in no team or project, at its top, what gets them a channel (its Spec 17), also
+ * once they have a DM (its Uncertain choice 27). `wide`: Messages holds nothing, and the list is
+ * all there is. At its foot, at the left, the privacy page, which the frame's foot has on every
+ * other page.
  */
 function ConversationsList({
   list,
@@ -287,11 +287,6 @@ function ConversationsList({
   zone: string
   wide: boolean
 }) {
-  const sections: [string, Row[]][] = [
-    ['Teams', list.teams],
-    ['Projects', list.projects],
-    ['Direct messages', list.dms],
-  ]
   const unreadThreads = list.threads.filter((card) => card.unread > 0).length
   return (
     <>
@@ -304,7 +299,7 @@ function ConversationsList({
             Messages
           </h1>
         </div>
-        {list.teams.length + list.projects.length === 0 && <NoChannels />}
+        {list.rows.every(({ kind }) => kind === 'dm') && <NoChannels />}
         {list.threads.length > 0 && (
           <div className="mt-2">
             <Link
@@ -326,25 +321,17 @@ function ConversationsList({
             </Link>
           </div>
         )}
-        {sections.map(
-          ([title, rows]) =>
-            rows.length > 0 && (
-              <section key={title}>
-                <h2 className="px-4 pt-5 pb-1.5 text-[12px] font-extrabold tracking-[0.08em] text-muted uppercase lg:px-5">
-                  {title}
-                </h2>
-                {rows.map((row) => (
-                  <ConversationRow
-                    key={keyOf(row)}
-                    row={row}
-                    current={open === keyOf(row)}
-                    now={now}
-                    zone={zone}
-                  />
-                ))}
-              </section>
-            ),
-        )}
+        <div className="mt-2">
+          {list.rows.map((row) => (
+            <ConversationRow
+              key={keyOf(row)}
+              row={row}
+              current={open === keyOf(row)}
+              now={now}
+              zone={zone}
+            />
+          ))}
+        </div>
       </nav>
       <p className="mt-auto flex px-4 pt-10 pb-6 sm:pb-8 lg:px-5">
         <PrivacyLink />
@@ -368,10 +355,13 @@ function Count({ count }: { count: number }) {
 /** A message as one line of a list: "Laura: …", "You: …", or the hub's own words. */
 const previewLine = ({ by, text }: Preview) => (by ? `${by}: ${text}` : text)
 
+/** What a conversation is, as its row says it. */
+const KINDS = { team: 'Team', project: 'Project', dm: 'DM' }
+
 /**
- * A row of the list: the conversation's mark and name, when its newest message was written and
- * who wrote what, on one line, and its unread count, bold where it has one. The one the page
- * has open is marked, and counts nothing: it is being read.
+ * A row of the list: the conversation's mark and name and when its newest message was written;
+ * below them what it is and who wrote what, on one line, and its unread count, bold where it
+ * has one. The one the page has open is marked, and counts nothing: it is being read.
  */
 function ConversationRow({
   row,
@@ -420,19 +410,21 @@ function ConversationRow({
             </time>
           )}
         </span>
-        {last && (
-          <span className="flex items-center gap-2">
-            <span
-              className={`min-w-0 flex-1 truncate text-sm ${bold ? 'text-ink' : 'text-muted'}`}
-              data-testid="row-line"
-            >
-              {previewLine(last)}
-            </span>
-            <Count count={count} />
+        <span className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 truncate text-sm text-muted">
+            <span data-testid="row-kind">{KINDS[row.kind]}</span>
+            {last && (
+              <>
+                {' · '}
+                <span className={bold ? 'text-ink' : undefined} data-testid="row-line">
+                  {previewLine(last)}
+                </span>
+              </>
+            )}
           </span>
-        )}
+          <Count count={count} />
+        </span>
       </span>
-      {!last && <Count count={count} />}
     </Link>
   )
 }
