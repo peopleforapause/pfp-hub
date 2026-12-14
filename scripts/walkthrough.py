@@ -57,7 +57,7 @@ the finger and the keyboard: what the mouse says over a shape, a click that zoom
 the focus goes after a selection, the switch to the shading and back, a row of the panel, the map's crumbs and
 "Zoom out", "Show more", the old address of People, a member without a ZIP code who adds one and joins the local group
 nearby from the map, and the page without scripts. And `names`, which runs first, on the seed as it was written, holds
-rule 6's names (since 2026-11-30): whoever manages nothing reads nobody else's last name but an admin's and a lead's, and no Discord name
+rule 6's names (since 2026-11-30): whoever manages nothing reads nobody else's last name but an admin's, and no Discord name
 (`names_check`, which every page of theirs above meets too), a lead their group's members' whole, an admin everybody's.
 Then `messages`, on the seed as it was written too, goes through Messages (the
 vault's project ",implement messaging in the hub"): the list of one's channels and a channel with its messages, which
@@ -319,7 +319,7 @@ DMS = {}
 # The page an email's link opens without signing in (messaging's Spec 19): of Hannah's, as the seed made it.
 EMAIL_LINK = {}
 # Each of the seed's people as rule 6 has them (since 2026-11-30): their id, address, name and Discord name, whether
-# everyone reads their name whole (an admin's, a lead's), and whether they manage a group, and so read more of others'.
+# everyone reads their name whole (an admin's), and whether they manage a group, and so read more of others'.
 NAMED = []
 
 # The welcome's text for everyone, which an admin's Accept of an application to the hub loads, as the seed writes it
@@ -487,7 +487,7 @@ def checks(w, state, path):
         if state == "direct-link":
             expect(w.tid("profile-about")).to_have_count(0)
     if path == "/me/edit":
-        # What members see of the name (Simon's feedback of 2026-12-12), for whoever leads nothing and is no admin.
+        # What members see of the name (Simon's feedback of 2026-12-12), for whoever is no admin.
         expect(w.tid("name-note")).to_contain_text("Please still enter your full name")
         # P 20: the application's questions, but not the one on events, nor how they heard about us (2026-11-30).
         expect(w.tid("interests")).to_be_visible()
@@ -582,7 +582,7 @@ def checks(w, state, path):
 
 
 def names_check(w, email):
-    """Rule 6 (since 2026-11-30): whoever manages nothing reads nobody else's last name, but an admin's and a lead's,
+    """Rule 6 (since 2026-11-30): whoever manages nothing reads nobody else's last name, but an admin's,
     and nobody's Discord name but their own: neither in what the page shows nor in what it hands its scripts, which
     `content` holds too (the RSC payload of each client component's props)."""
     me = next((person for person in NAMED if person["email"] == email), None)
@@ -957,8 +957,8 @@ def map_checks(w, state, path):
                 return rows.filter(has_text=name).get_by_test_id("standing")
 
             expect(stamp("Renee Calloway")).to_have_text("Admin")
-            expect(stamp("Walt Hensley")).to_have_text("Member · Group lead")
-            expect(stamp("Diane Kowalski")).to_have_text("Member · Team lead")
+            expect(stamp("Walt H.")).to_have_text("Member · Group lead")
+            expect(stamp("Diane K.")).to_have_text("Member · Team lead")
             expect(stamp("Curtis O.")).to_have_text("Member")
         else:
             expect(rows).to_have_count(8)
@@ -1697,7 +1697,7 @@ def teams_checks(w, state, path):
         members = w.tid("members").locator("li")
         expect(members).to_have_text(
             [
-                re.compile("Diane Kowalski · lead · Newsletter editor$"),
+                re.compile("Diane K. · lead · Newsletter editor$"),
                 re.compile("Caleb P. · Press officer, Video editor$"),
                 re.compile("Laura W. · trial team member · Newsletter editor$"),
             ]
@@ -1707,8 +1707,8 @@ def teams_checks(w, state, path):
         )
         open_roles = w.tid("open-roles").get_by_test_id("role")
         expect(open_roles.locator("h3")).to_have_text(["Designer", "Newsletter editor", "Social media manager"])
-        expect(open_roles.locator("p")).to_have_text(["Diane Kowalski, Laura W."])
-        expect(open_roles.nth(1).locator("p")).to_have_text("Diane Kowalski, Laura W.")
+        expect(open_roles.locator("p")).to_have_text(["Diane K., Laura W."])
+        expect(open_roles.nth(1).locator("p")).to_have_text("Diane K., Laura W.")
         expect(w.tid("open-roles").locator("h3 a").first).to_have_attribute("href", "/teams/comms/roles/comms-designer")
         # Each has a button that opens its page too and says what one does there (rule 73; since 2026-12-14): for whoever
         # is not in the team, its way in.
@@ -1746,8 +1746,8 @@ def teams_checks(w, state, path):
     if state == "active" and path == "/teams/comms/roles/comms-newsletter-editor":
         # One that several hold, by name, and shown as open all the same. Whoever holds it reads so beside its name, and
         # gives it back at the foot (rule 73); it gives no rights.
-        expect(w.tid("holders").locator("a")).to_have_text(["Diane Kowalski", "Laura Whitfield"])
-        expect(w.tid("holders")).to_have_text("Diane Kowalski, Laura Whitfield · Open")
+        expect(w.tid("holders").locator("a")).to_have_text(["Diane K.", "Laura Whitfield"])
+        expect(w.tid("holders")).to_have_text("Diane K., Laura Whitfield · Open")
         expect(w.tid("edit")).to_have_count(0)
         expect(w.tid("page-head")).to_contain_text("Your role")
         expect(w.tid("give-role-back").locator("summary")).to_have_text("Give this role back")
@@ -1772,7 +1772,7 @@ def teams_checks(w, state, path):
         members = w.tid("members").locator("li")
         if state == "accepted":
             expect(members).to_have_text(
-                [re.compile("Greg Sandoval · lead$"), re.compile("Ruth L. · Meeting host$")]
+                [re.compile("Greg S. · lead$"), re.compile("Ruth L. · Meeting host$")]
             )
             expect(w.tid("open-roles")).to_have_count(0)
             expect(w.page.get_by_text("Treasurer")).to_have_count(0)
@@ -1872,7 +1872,7 @@ def teams_checks(w, state, path):
         expect(w.tid("role")).to_have_count(0)
         expect(w.tid("open-roles")).to_have_count(0)
         expect(w.tid("page-head").locator("li").first).to_have_text("Local group")
-        expect(w.tid("lead")).to_have_text("Walt Hensley")
+        expect(w.tid("lead")).to_have_text("Walt H.")
         expect(w.tid("join")).to_be_visible()
         expect(w.tid("apply")).to_have_count(0)
         # Its events, to whoever reads its page (rule 71): the one with a day first, then the one without; the visit
@@ -4170,9 +4170,10 @@ def away(browser, width, options, shots, errors, emails):
 
 def names(browser, width, options, shots, errors, emails):
     """Rule 6 (since 2026-11-30), on the seed as it was written: Curtis, who manages nothing, reads every profile in the
-    hub, his group's channel, a DM before its first message, Threads and all of the map's people with nobody else's last
-    name, but an admin's and a lead's, and nobody's Discord name (`names_check`, which every page above meets as well);
-    Walt, a group's lead, reads its members' names whole, and nobody else's, and no Discord name; Renee, an admin,
+    hub, his group's channel, a DM before its first message, Threads, all of the map's people and the teams, whose leads
+    their pages name, with nobody else's last name, but an admin's, and nobody's Discord name (`names_check`, which every
+    page above meets as well); Walt, a group's lead, reads its members' names whole, and nobody else's, and no Discord
+    name, and the form of his profile tells him that members read his own short (since 2026-12-14); Renee, an admin,
     everybody's, with their Discord names. Curtis reads nothing that `messages` counts as unread."""
     by = {person["email"].split("@")[0]: person for person in NAMED}
     profile = lambda key: f"/people/{by[key]['id']}"
@@ -4183,7 +4184,19 @@ def names(browser, width, options, shots, errors, emails):
         if person["inHub"]:
             curtis.goto(f"/people/{person['id']}")
             names_check(curtis, emails["member"])
-    for path in (CHANNELS["asheville"], DMS["hannah"], "/messages/threads", "/map?people=58"):
+    for path in (
+        CHANNELS["asheville"],
+        DMS["hannah"],
+        DMS["walt"],
+        "/messages/threads",
+        "/map?people=58",
+        "/map/groups/greenville",
+        "/teams",
+        "/teams/local",
+        "/teams/greenville",
+        "/teams/comms",
+        "/teams/comms/roles/comms-newsletter-editor",
+    ):
         curtis.goto(path)
         names_check(curtis, emails["member"])
     curtis.goto(profile("hannah"))
@@ -4191,7 +4204,7 @@ def names(browser, width, options, shots, errors, emails):
     expect(curtis.tid("discord-name")).to_have_count(0)
     curtis.shot("member-profile-of-a-member")
     curtis.goto(profile("walt"))
-    expect(curtis.tid("page-head")).to_contain_text("Walt Hensley")
+    expect(curtis.tid("page-head")).to_contain_text("Walt H.")
     expect(curtis.tid("discord-name")).to_have_count(0)
     curtis.close()
 
@@ -4206,6 +4219,8 @@ def names(browser, width, options, shots, errors, emails):
     walt.goto(profile("hannah"))
     expect(walt.tid("page-head")).to_contain_text("Hannah B.")
     assert "Brandt" not in walt.page.content(), "a lead reads the last name of somebody outside his groups"
+    walt.goto("/me/edit")
+    expect(walt.tid("name-note")).to_be_visible()
     walt.close()
 
     admin = Walk(browser, width, options, shots, errors)
@@ -4214,6 +4229,8 @@ def names(browser, width, options, shots, errors, emails):
     expect(admin.tid("page-head")).to_contain_text("Hannah Brandt")
     expect(admin.tid("discord-name")).to_have_text(f"Discord: {by['hannah']['discord']}")
     admin.shot("admin-profile-of-a-member")
+    admin.goto("/me/edit")
+    expect(admin.tid("name-note")).to_have_count(0)
     admin.close()
 
 
@@ -4609,7 +4626,7 @@ def people(browser, width, options, shots, errors, emails):
     expect(rows.first.get_by_test_id("map-person-name")).to_have_text("Priya Raman")
     expect(rows.first.get_by_test_id("picks")).to_have_text("Social media · Graphic design")
     expect(listed("Mei Z.").get_by_test_id("picks")).to_have_text("Graphic design")
-    expect(listed("Diane Kowalski").get_by_test_id("picks")).to_have_text("Social media")
+    expect(listed("Diane K.").get_by_test_id("picks")).to_have_text("Social media")
     expect(listed("Laura Whitfield")).to_have_count(0)
     interests.get_by_text("Social media").click()
     expect(active.page).to_have_url(URL + "/map?interests=design&hours=any&name=")

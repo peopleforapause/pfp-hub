@@ -30,7 +30,7 @@ export default async function EditProfilePage({ searchParams }: PageProps<'/me/e
         kept={kept}
         testId="profile-form"
       >
-        <NameField defaultValue={person.name} kept={kept} short={await isNamedShort(person)} />
+        <NameField defaultValue={person.name} kept={kept} short={isNamedShort(person)} />
         <ZipField defaultValue={person.zip ?? ''} kept={kept} />
         <ApplicationFields person={person} application={false} kept={kept} />
         <FormActions>

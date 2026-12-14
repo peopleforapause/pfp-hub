@@ -153,6 +153,8 @@ describe('what whoever sent a project’s or a team’s request hears of a decis
 
   it('tells the sender and the new lead that their community is a local group now, each once', async () => {
     const lead = { id: 'mei', name: 'Mei Zhao', email: 'mei@example.com' }
+    await createPerson(lead)
+    await createPerson({ ...sender, name: 'Laura Whitfield' })
     await tellOfGroupDecision({
       kind: 'local_group',
       status: 'accepted',
@@ -164,8 +166,11 @@ describe('what whoever sent a project’s or a team’s request hears of a decis
       ['laura@example.com', 'PFP Boise is a local group now'],
       ['mei@example.com', 'PFP Boise is a local group now'],
     ])
-    expect(outbox[0].text).toContain('Mei Zhao leads it')
     expect(outbox[0].text).toContain('https://hub.test/teams/boise')
+    // Each reads the lead's name as in the hub (rule 6): whole their own alone.
+    expect(outbox[0].text).toContain('Mei Z. leads it')
+    expect(outbox[0].html).not.toContain('Zhao')
+    expect(outbox[1].text).toContain('Mei Zhao leads it')
     // Who sent it would lead it: one email.
     outbox.length = 0
     const self = { ...lead, ...sender }

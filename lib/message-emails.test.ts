@@ -134,7 +134,7 @@ describe('the email within 10 minutes (Spec 17.1)', () => {
     expect(delivered).toEqual([])
     await runMessaging(later(10))
     expect(to(member).map(({ subject }) => subject)).toEqual([
-      'Laura Lead mentioned you in Asheville',
+      'Laura L. mentioned you in Asheville',
     ])
     expect(to(lead)).toEqual([])
     const [email] = to(member)
@@ -149,8 +149,8 @@ describe('the email within 10 minutes (Spec 17.1)', () => {
     expect(to(member)).toHaveLength(1)
     await runMessaging(later(25))
     expect(to(member).map(({ subject }) => subject)).toEqual([
-      'Laura Lead mentioned you in Asheville',
-      'Laura Lead mentioned you in Asheville',
+      'Laura L. mentioned you in Asheville',
+      'Laura L. mentioned you in Asheville',
     ])
     expect(words(to(member)[1])).toContain('@Mia and the tape')
     expect(words(to(member)[1])).not.toContain('banner')
@@ -206,12 +206,12 @@ describe('the email within 10 minutes (Spec 17.1)', () => {
     await runMessaging(later(10))
     const [email] = to(member)
     expect(email.subject).toBe('3 new messages in the volunteer hub')
-    // Each as Mia reads them (rule 6): Otto, a member, by his first name and initial, nowhere
-    // whole; Laura, the lead, whole.
+    // Each as Mia reads them (rule 6): Otto, a member, and Laura, the lead (since 2026-12-14), by
+    // first name and initial, nowhere whole.
     expect(words(email)).toContain('Otto O. wrote to you')
     expect(words(email)).toContain('Otto O. replied in Asheville, in a thread')
-    expect(words(email)).not.toContain('Other')
-    expect(words(email)).toContain('Laura Lead wrote to everyone in Asheville')
+    expect(words(email)).toContain('Laura L. wrote to everyone in Asheville')
+    expect(email.html + email.subject).not.toMatch(/\b(Other|Lead)\b/)
     expect(words(email)).not.toContain('Who brings snacks?')
     // Each button goes through one sign-in link, on to its page.
     const links = [...email.html.matchAll(/href="([^"]*sign-in\/link[^"]*)"/g)].map(([, href]) =>
@@ -231,7 +231,7 @@ describe('the email within 10 minutes (Spec 17.1)', () => {
     expect(link.expiresAt.getTime() - Date.now()).toBeLessThan(7.1 * 86_400_000)
     // `@channel` reaches everyone in it; what they wrote themselves, nobody.
     expect(to(other).map(({ subject }) => subject)).toEqual([
-      'Laura Lead wrote to everyone in Asheville',
+      'Laura L. wrote to everyone in Asheville',
     ])
     expect(to(lead)).toEqual([])
   })
@@ -322,7 +322,7 @@ describe('what an email holds as it leaves (Spec 17.3)', () => {
     // A reply reaches whoever wrote in its thread, but nobody who no longer opens its channel.
     expect(to(member)).toEqual([])
     expect(to(other).map(({ subject }) => subject)).toContain(
-      'Laura Lead replied in Asheville, in a thread',
+      'Laura L. replied in Asheville, in a thread',
     )
   })
 
@@ -393,7 +393,11 @@ describe('what an email holds as it leaves (Spec 17.3)', () => {
     // has no limit.
     const long = (name: string) => `${name}${'x'.repeat(1_000)}`
     const cut = (name: string) => `${long(name).slice(0, 100)}…`
-    await prisma.user.update({ where: { id: lead.id }, data: { name: long('Laura Lead ') } })
+    // An admin, whose name everyone reads whole.
+    await prisma.user.update({
+      where: { id: lead.id },
+      data: { name: long('Laura Lead '), isAdmin: true },
+    })
     await prisma.user.update({ where: { id: other.id }, data: { name: long('Otto') } })
     await prisma.group.update({ where: { id: team.id }, data: { name: long('Asheville ') } })
     const task = await prisma.task.create({
@@ -704,7 +708,7 @@ describe('what reaches a group’s lead (the vault’s item "map the hub’s tri
     await runMessaging(later(60 * 26))
     expect(to(creator).map(({ subject }) => subject)).toEqual(['Unread in Movie night'])
     expect(words(to(creator)[0])).toContain(
-      'Laura Lead gave Book a room to Mia M. Mia M. claimed Bring snacks. Mia M. left.',
+      'Laura L. gave Book a room to Mia M. Mia M. claimed Bring snacks. Mia M. left.',
     )
   })
 })

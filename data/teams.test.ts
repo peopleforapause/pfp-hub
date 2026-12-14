@@ -234,7 +234,7 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
       kind: 'local_group',
       name: 'Greenville for a Pause',
       place: 'Greenville, SC',
-      lead: { id: groupLead.id, name: 'Group Lead' },
+      lead: { id: groupLead.id, name: 'Group L.' },
       size: 3,
       access: null,
       way: 'join',
@@ -242,18 +242,30 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
       canManage: false,
       waiting: null,
       members: [
-        { id: groupLead.id, name: 'Group Lead', access: 'lead' },
+        { id: groupLead.id, name: 'Group L.', access: 'lead' },
         { id: member.id, name: 'Member', access: 'member' },
         { id: neighbor.id, name: 'Neighbor', access: 'member' },
       ],
     })
+    // The lead's name, as anybody's (rule 6; since 2026-12-14): whole to themselves and to
+    // admins, and not to the group's own members.
+    for (const [reader, name] of [
+      [member, 'Group L.'],
+      [groupLead, 'Group Lead'],
+      [admin, 'Group Lead'],
+    ] as const) {
+      expect(await getTeam(reader, 'greenville'), reader.name).toMatchObject({
+        lead: { name },
+        members: [{ name }, {}, {}],
+      })
+    }
     // A national team is applied to; whoever it accepts stands among its trial team members.
     await accepted(member, comms, teamLead)
     expect(await getTeam(far, 'comms')).toMatchObject({
       kind: 'national_team',
       way: 'apply',
       members: [
-        { id: teamLead.id, name: 'Team Lead', access: 'lead' },
+        { id: teamLead.id, name: 'Team L.', access: 'lead' },
         { id: member.id, name: 'Member', access: 'trial' },
       ],
     })
@@ -301,7 +313,7 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
     await createMembership(invited.id, group.id, 'member')
     const names = async (person: Person) =>
       (await getTeam(person, 'greenville'))!.members.map(({ name }) => name)
-    expect(await names(far)).toEqual(['Group Lead'])
+    expect(await names(far)).toEqual(['Group L.'])
     expect(await names(groupLead)).toEqual(['Group Lead', 'Invited'])
     expect(await names(admin)).toEqual(['Group Lead', 'Invited'])
     expect((await getTeam(far, 'greenville'))?.size).toBe(2)
@@ -326,7 +338,7 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
     expect(near).toMatchObject({
       yours: [],
       nearby: [{ slug: 'asheville', kind: 'local_community', way: 'join', size: 2 }],
-      national: [{ slug: 'comms', way: 'apply', lead: { name: 'Team Lead' } }],
+      national: [{ slug: 'comms', way: 'apply', lead: { name: 'Team L.' } }],
       inLocal: false,
     })
     expect(Math.round(near.nearby[0].miles!)).toBe(4)
@@ -817,8 +829,10 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
     await give(comms, 'Social media')
     for (const person of [far, member, teamLead, admin]) {
       const team = await getTeam(person, 'comms')
+      // The lead's name is whole to themselves and to admins (rule 6).
+      const lead = person === teamLead || person === admin ? 'Team Lead' : 'Team L.'
       expect(team?.members).toMatchObject([
-        { name: 'Team Lead', access: 'lead' },
+        { name: lead, access: 'lead' },
         { name: 'Member', access: 'trial' },
       ])
       // One who holds several, one that several hold.
@@ -830,7 +844,7 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
     }
     // A team without roles.
     expect(await getTeam(far, 'greenville')).toMatchObject({
-      members: [{ name: 'Group Lead', roles: [] }],
+      members: [{ name: 'Group L.', roles: [] }],
       openRoles: [],
     })
   })
@@ -848,18 +862,18 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
     // Ticked by whoever manages the team: open, with who holds it, also when two do.
     expect(await updateRole(teamLead, press.id, { several: true })).not.toBeNull()
     expect(await open(far)).toEqual([
-      ['Press officer', ['Team Lead']],
+      ['Press officer', ['Team L.']],
       ['Video editor', []],
     ])
     await updateRole(admin, press.id, { holders: sorted(teamLead, member) })
     expect(await open(far)).toEqual([
-      ['Press officer', ['Team Lead', 'Member']],
+      ['Press officer', ['Team L.', 'Member']],
       ['Video editor', []],
     ])
     expect(await getRole(far, 'comms', press.id)).toMatchObject({
       holders: [
         { id: member.id, name: 'Member' },
-        { id: teamLead.id, name: 'Team Lead' },
+        { id: teamLead.id, name: 'Team L.' },
       ],
       open: true,
     })
@@ -881,8 +895,13 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
       id: press.id,
       name: 'Press officer',
       description: 'What the Press officer does.',
-      team: expect.objectContaining({ kind: 'national_team', name: 'Comms team', slug: 'comms' }),
-      holders: [{ id: teamLead.id, name: 'Team Lead' }],
+      team: expect.objectContaining({
+        kind: 'national_team',
+        name: 'Comms team',
+        slug: 'comms',
+        lead: { id: teamLead.id, name: 'Team L.' },
+      }),
+      holders: [{ id: teamLead.id, name: 'Team L.' }],
       open: false,
       byApplication: false,
       // Nobody else takes it (rule 73: roles.test.ts).
@@ -916,7 +935,7 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
     // To whoever is not of the team, a role that only they hold stands nowhere: it is not open.
     const page = await getTeam(far, 'greenville')
     expect(page?.members.map(({ name, roles }) => [name, names(roles)])).toEqual([
-      ['Group Lead', ['Host']],
+      ['Group L.', ['Host']],
       ['Neighbor', []],
     ])
     expect(page?.openRoles).toEqual([])
@@ -925,21 +944,19 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
       open: false,
     })
     expect((await getRole(far, 'greenville', host.id))?.holders).toEqual([
-      { id: groupLead.id, name: 'Group Lead' },
+      { id: groupLead.id, name: 'Group L.' },
     ])
     for (const own of [groupLead, neighbor, admin]) {
+      const lead = own === neighbor ? 'Group L.' : 'Group Lead'
       expect((await getTeam(own, 'greenville'))?.members).toMatchObject([
-        { name: 'Group Lead', roles: [{ name: 'Host' }] },
+        { name: lead, roles: [{ name: 'Host' }] },
         { name: 'Neighbor', roles: [] },
         { name: 'Outside', roles: [{ name: 'Host' }, { name: 'Treasurer' }] },
       ])
       expect((await getRole(own, 'greenville', treasurer.id))?.holders).toEqual([
         { id: outside.id, name: 'Outside' },
       ])
-      expect(names((await getRole(own, 'greenville', host.id))!.holders)).toEqual([
-        'Group Lead',
-        'Outside',
-      ])
+      expect(names((await getRole(own, 'greenville', host.id))!.holders)).toEqual([lead, 'Outside'])
     }
   })
 

@@ -25,7 +25,8 @@ const publicFields = {
   ended: true,
   /** Only those who manage a hidden group see it at all (rule 14). */
   hidden: true,
-  lead: { select: { id: true, name: true } },
+  /** By id: its own page names them, as its reader reads them (rule 6). */
+  lead: { select: { id: true } },
 } satisfies Prisma.GroupSelect
 
 // Rule 3: what a group keeps for its members.

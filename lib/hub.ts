@@ -2,8 +2,9 @@ import { after } from 'next/server'
 import { newEventEmails, type EventEmails } from '@/data/events'
 import type { RequestDecision } from '@/data/hub'
 import type { Adding } from '@/data/memberships'
-import { listReviewerEmails } from '@/data/people'
+import { getPerson, listReviewerEmails } from '@/data/people'
 import type { Person } from '@/data/people'
+import { namesFor } from '@/data/profiles'
 import type { GroupDecision } from '@/data/requests'
 import { claimTeamEmails, type TeamEmails } from '@/data/projects'
 import type { NewGroup } from '@/data/teams'
@@ -218,27 +219,31 @@ export function tellOfAcceptance(
 /**
  * Tells whoever sent a request to list a project, or a community's application to become a
  * local group, what was decided (Spec 19); a community that became a local group also its
- * lead, where somebody else sent it.
+ * lead, where somebody else sent it, each with the lead's name as they read it (rule 6).
  */
 export async function tellOfGroupDecision(decision: GroupDecision): Promise<void> {
   const { kind, status, group, sender, lead } = decision
   const name = emailName(group.name)
   const of = { group: name, url: `${env.BETTER_AUTH_URL}${groupPath(group)}` }
-  const to = [sender?.email, lead?.email].filter((email) => email !== undefined)
-  const email =
-    kind === 'listing'
-      ? status === 'accepted'
+  const emailTo = async (id: string) => {
+    if (kind === 'listing') {
+      return status === 'accepted'
         ? { subject: listedSubject(name), body: ListedEmail(of) }
         : { subject: notListedSubject(name), body: NotListedEmail(of) }
-      : status === 'accepted' && lead
-        ? {
-            subject: localGroupSubject(name),
-            body: LocalGroupEmail({ ...of, lead: emailName(lead.name) }),
-          }
-        : { subject: noLocalGroupSubject(name), body: NoLocalGroupEmail(of) }
-  for (const address of new Set(to)) {
+    }
+    if (status === 'rejected' || !lead) {
+      return { subject: noLocalGroupSubject(name), body: NoLocalGroupEmail(of) }
+    }
+    const named = await namesFor(await getPerson(id))
+    return {
+      subject: localGroupSubject(name),
+      body: LocalGroupEmail({ ...of, lead: emailName(named(lead)) }),
+    }
+  }
+  const to = new Map([sender, lead].flatMap((one) => (one ? [[one.id, one.email] as const] : [])))
+  for (const [id, address] of to) {
     try {
-      await sendEmail({ kind: 'decision', to: address, ...email })
+      await sendEmail({ kind: 'decision', to: address, ...(await emailTo(id)) })
     } catch (error) {
       console.error(`[hub] the email about a ${kind} request could not be sent`, error)
     }

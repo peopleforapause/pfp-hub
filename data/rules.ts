@@ -27,19 +27,20 @@ import type { Person } from './people'
  * 6. A profile is read by its owner, and of whoever is in the hub by everyone in the hub, who
  *    finds them in the map's lists of people, which stand where the People page stood (the
  *    project ",create hub v2", Spec 16; 54). Of whoever is not (someone
- *    invited, an application of before v2), as before v2: by anyone if it is a lead's, whose
- *    name stands on public pages; by the members of a team, or of a project joined by
+ *    invited, an application of before v2), as before v2: by anyone if it is a lead's, whom
+ *    their group's page names; by the members of a team, or of a project joined by
  *    application, that the person is a member of; by the lead of a group they are in or applied
  *    to. A profile shows the teams the person is in, of those the reader may see (14). The email
  *    address reaches admins alone, and so does where somebody outside the hub stands (since
  *    2026-11-29) and how somebody else heard about us (since 2026-11-30), and a Discord name,
  *    which its person reads too (since 2026-11-30; before, whoever had connected Discord read it).
  *    A name is read whole by its person, by admins, and by whoever manages a group the person is
- *    in or applied to (4, 29, 39), and an admin's and a lead's by everyone: they are the contact
- *    persons. Anybody else reads its first word and the initial of its last, "Jane D.", wherever
- *    the hub gives it, in the order of a list and in an email too, and so does what an @ writes
- *    into a message (59; since 2026-11-30, Simon's word in the vault's item "show volunteers only
- *    each other's first name and last initial"; `namesFor` in data/profiles.ts).
+ *    in or applied to (4, 29, 39), and an admin's by everyone. Anybody else reads its first word
+ *    and the initial of its last, "Jane D.", wherever the hub gives it, in the order of a list and
+ *    in an email too, and so does what an @ writes into a message (59; since 2026-11-30, Simon's
+ *    word in the vault's item "show volunteers only each other's first name and last initial"; of
+ *    a lead, whose name everyone read whole before, since 2026-12-14, his word in "show team leads
+ *    by first name and last initial on the hub too"; `namesFor` in data/profiles.ts).
  *
  * 7. Everyone signed in is a member of Get started (`enrolls`), without joining it and without
  *    a membership of their own, and nobody leaves it. Anyone signed in joins what is not

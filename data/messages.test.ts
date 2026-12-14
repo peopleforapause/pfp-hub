@@ -4,7 +4,7 @@ import { createGroup, createMembership, createPerson, secondsAgo } from '@/test/
 import { historyNaming } from '@/test/history'
 import { changedSince, listen, personTopic, resetLive } from '@/lib/live'
 import { added } from '@/lib/manage'
-import { LONGEST } from '@/lib/messages'
+import { LONGEST, partsOf } from '@/lib/messages'
 import { deleteOwnAccount, deletePersonRow, ownAccount } from './deletion'
 import { enterByLink } from './direct-links'
 import { listFeedback } from './feedback'
@@ -2615,6 +2615,46 @@ describe('rule 6 in messaging: a person’s name as its reader reads it (since 2
     ]) {
       expect(JSON.stringify(await read)).not.toContain('Creator')
     }
+  })
+
+  it('names a lead as it names anybody, and finds them still where a message holds their whole name (since 2026-12-14)', async () => {
+    lead = await prisma.user.update({ where: { id: lead.id }, data: { name: 'Lea Leadbetter' } })
+    const asked = await sent(member, team.id, '@Lea the key?')
+    await sent(lead, team.id, 'I have it', { thread: asked })
+    expect(await react(lead, asked, '👍', true)).toBe(true)
+    expect(await sendDm(lead, member.id, 'Hi')).toBe('sent')
+    // What the box puts in, for her team's members as for anybody.
+    const offered = (await getChannel(member, team.id))?.mentionable
+    expect(offered?.find(({ id }) => id === lead.id)).toMatchObject({
+      name: 'Lea L.',
+      written: 'Lea',
+    })
+    expect((await groupMessaging(stranger, team.id))?.asks).toEqual({ id: lead.id, name: 'Lea L.' })
+    for (const read of [
+      getChannel(member, team.id),
+      getThread(member, team.id, asked),
+      getDm(member, lead.id),
+      listConversations(member),
+      listEmailSettings(member),
+      groupMessaging(stranger, team.id),
+    ]) {
+      const given = JSON.stringify(await read)
+      expect(given).toContain('Lea L.')
+      expect(given).not.toContain('Leadbetter')
+    }
+    // A message of before, in which an @ wrote her name whole, reads as it was typed, marks her
+    // first name, and mentions her still: its thread is one she follows.
+    const text = '@Lea Leadbetter, the flyers?'
+    const before = await wrote(member, team.id, text)
+    await prisma.mention.create({ data: { messageId: before.id, userId: lead.id } })
+    expect((await shown(member, team.id, before.id))?.mentions).toEqual(['Lea L.'])
+    expect(partsOf(text, ['Lea L.'], false)).toEqual([
+      { kind: 'mention', text: '@Lea' },
+      { kind: 'text', text: ' Leadbetter, the flyers?' },
+    ])
+    expect(partsOf(text, ['Lea Leadbetter'], false)[0].text).toBe('@Lea Leadbetter')
+    await sent(creator, team.id, 'In my car', { thread: before.id })
+    expect(await threadsOf(lead)).toContainEqual([`Member: ${text}`, 1])
   })
 })
 

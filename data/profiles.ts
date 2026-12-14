@@ -78,16 +78,13 @@ export type Outside = Exclude<Person['standing'], 'trial' | 'member'>
 /** Rule 6: a person's name as somebody reads it. */
 export type Names = (person: { id: string; name: string }) => string
 
-/** Rule 6: the contact persons, whose names everyone reads whole: admins, and whoever leads a group. */
-const CONTACTS: Prisma.UserWhereInput[] = [{ isAdmin: true }, { ledGroups: { some: {} } }]
-
 /**
- * Rule 6: how `reader` reads people's names: whole their own, an admin's and a lead's (the
- * contact persons), and of a group they manage its members' and applicants'; an admin reads
- * every name whole. Anybody else's as its first word and the initial of its last, "Jane D."
- * (`shortNameOf`). Without a reader, as everyone in the hub reads them: what a mention writes
- * into a text that all of a channel reads (rule 59). Every function of data/ that gives a
- * person's name to a reader gives it so, and orders by it as it gives it (`byName`).
+ * Rule 6: how `reader` reads people's names: whole their own, an admin's, and of a group they
+ * manage its members' and applicants'; an admin reads every name whole. Anybody else's, a
+ * lead's too, as its first word and the initial of its last, "Jane D." (`shortNameOf`). Without
+ * a reader, as everyone in the hub reads them: what a mention writes into a text that all of a
+ * channel reads (rule 59). Every function of data/ that gives a person's name to a reader gives
+ * it so, and orders by it as it gives it (`byName`).
  */
 export async function namesFor(reader: Person | null): Promise<Names> {
   if (reader && isAdmin(reader)) return ({ name }) => name
@@ -95,7 +92,7 @@ export async function namesFor(reader: Person | null): Promise<Names> {
     ? [{ id: reader.id }, { memberships: { some: { group: managedBy(reader) } } }]
     : []
   const whole = await prisma.user.findMany({
-    where: { OR: [...CONTACTS, ...ofReader] },
+    where: { OR: [{ isAdmin: true }, ...ofReader] },
     select: { id: true },
   })
   const ids = new Set(whole.map(({ id }) => id))
@@ -104,11 +101,10 @@ export async function namesFor(reader: Person | null): Promise<Names> {
 
 /**
  * Rule 6: whether the hub's members read the person's name as its first word and an initial,
- * which the form of their profile tells them: anybody's but a contact person's.
+ * which the form of their profile tells them: anybody's but an admin's.
  */
-export async function isNamedShort(person: Person): Promise<boolean> {
-  if (!inHub(person)) return false
-  return (await prisma.user.count({ where: { id: person.id, OR: CONTACTS } })) === 0
+export function isNamedShort(person: Person): boolean {
+  return inHub(person) && !isAdmin(person)
 }
 
 /** Rule 6: people in the order of their names as they are read, then of their ids. */

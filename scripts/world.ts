@@ -618,7 +618,7 @@ export const TEAMS: readonly Team[] = [
         name: 'Press officer',
         text: roleText(
           'Answers the reporters who write to us, and pitches our stories to local and national outlets.',
-          'Diane Kowalski, who leads the Comms team.',
+          'Diane, who leads the Comms team.',
           '- Every reporter gets an answer within a day.\n- One pitch a week to an outlet that has not covered us yet.\n- Nothing goes out in our name that Diane has not read.',
           `- ${doc('press_list')}\n- ${doc('comms_handbook')}\n- Whoever edits the newsletter, for what we are about to publish.`,
         ),
@@ -628,7 +628,7 @@ export const TEAMS: readonly Team[] = [
         name: 'Video editor',
         text: roleText(
           'Cuts the short videos for our accounts: clips from talks and protests, with captions.',
-          'Diane Kowalski.',
+          'Diane.',
           '- Two clips a month, each under a minute.',
           `- ${doc('posting_guide')}`,
         ),
@@ -638,7 +638,7 @@ export const TEAMS: readonly Team[] = [
         name: 'Newsletter editor',
         text: roleText(
           'Plans each issue of the monthly newsletter, edits what comes in, and sends it.',
-          'Diane Kowalski.',
+          'Diane.',
           '- An issue on the first Thursday of the month.\n- Each piece read by a second person before it goes out.',
           `- ${doc('newsletter_plan')}\n- The [Newsletter](/projects/newsletter) project, where each issue’s tasks are.`,
         ),
@@ -649,7 +649,7 @@ export const TEAMS: readonly Team[] = [
         name: 'Designer',
         text: roleText(
           'Makes the images for our posts and the newsletter’s header, in our colors and typefaces.',
-          'Diane Kowalski.',
+          'Diane.',
           '- Two images a week for the accounts.',
           `- ${doc('posting_guide')}`,
         ),
@@ -658,7 +658,7 @@ export const TEAMS: readonly Team[] = [
         name: 'Social media manager',
         text: roleText(
           'Runs our accounts: a post most days, and answers to the people who write to them.',
-          'Diane Kowalski.',
+          'Diane.',
           '- A post on each account most days.\n- Replies within a day.',
           `- ${doc('posting_guide')}\n- The Press officer, for anything a reporter asks there.`,
         ),

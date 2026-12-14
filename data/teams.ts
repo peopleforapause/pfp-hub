@@ -12,7 +12,7 @@ import { createAtFreeAddress, startCircleProjects } from './manage'
 import { eventOf, nextEvent, nextEventOf, shownEvents, type GroupEvent } from './events'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { byName, namesFor } from './profiles'
+import { byName, namesFor, type Names } from './profiles'
 import { canManage, editsAsMember, IN_HUB, inHub, MANAGED, visibleTo, writesTo } from './rules'
 
 // Teams (the project ",create hub v2", Spec 12, 14 and 15; P 17 to 19; rules 39 to 43 of
@@ -83,19 +83,29 @@ function accessOf(person: Person, { leadId, memberships }: CardRow): TeamAccess 
 /** Whether it is one of being in the team: its lead, a team member, a trial team member. */
 const isIn = (access: TeamAccess | null) => access !== null && access !== 'applied'
 
-function cardOf(person: Person, row: CardRow, waiting: Map<string, number>): TeamCard {
+/** How the person gets into a team (`TeamCard.way`). */
+function wayInto(person: Person, row: CardRow): TeamCard['way'] {
+  if (accessOf(person, row) !== null || row.hidden) return null
+  return !row.byApplication ? 'join' : person.isAdmin ? 'admin' : 'apply'
+}
+
+/** A team's card, its lead by name as the person reads it (rule 6: `named`, `namesFor`). */
+function cardOf(
+  person: Person,
+  row: CardRow,
+  named: Names,
+  waiting: Map<string, number> = new Map(),
+): TeamCard {
   const { id, name, slug, description, place, lead, hidden, zip } = row
-  const access = accessOf(person, row)
-  const takes = access === null && !hidden
-  const way = !row.byApplication ? 'join' : person.isAdmin ? 'admin' : 'apply'
   return {
-    ...{ id, name, slug, description, place, lead, hidden },
+    ...{ id, name, slug, description, place, hidden },
+    lead: lead && { id: lead.id, name: named(lead) },
     // Of the kinds of a team alone, which the query asked for.
     kind: row.kind as TeamKind,
     size: row._count.memberships,
     miles: isLocal(row.kind) && person.zip && zip ? milesBetween(person.zip, zip) : null,
-    access,
-    way: takes ? way : null,
+    access: accessOf(person, row),
+    way: wayInto(person, row),
     waiting: canManage(person, row) ? (waiting.get(id) ?? 0) : null,
     nextEvent: nextEventOf(row.events),
   }
@@ -120,10 +130,11 @@ export async function listTeams(person: Person): Promise<TeamLists> {
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
     select: cardFields(person),
   })
-  const waiting = await countWaiting(
-    rows.filter((row) => canManage(person, row)).map(({ id }) => id),
-  )
-  const cards = rows.map((row) => cardOf(person, row, waiting))
+  const [named, waiting] = await Promise.all([
+    namesFor(person),
+    countWaiting(rows.filter((row) => canManage(person, row)).map(({ id }) => id)),
+  ])
+  const cards = rows.map((row) => cardOf(person, row, named, waiting))
   const far = (card: TeamCard) => card.miles ?? Infinity
   const local = cards.filter((card) => isLocal(card.kind)).sort((a, b) => far(a) - far(b))
   return {
@@ -257,12 +268,11 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     discordRoleId,
   })
   const manages = canManage(person, row)
-  const card = cardOf(person, cardRow, manages ? await countWaiting([row.id]) : new Map())
-  const { access } = card
+  const access = accessOf(person, row)
   const inside = isIn(access)
   // Whoever is outside the hub (invited at the switch) shows as before v2: to the team's own
   // people alone (rules 6 and 40).
-  const [rows, names] = await Promise.all([
+  const [rows, names, waiting] = await Promise.all([
     prisma.membership.findMany({
       where: { groupId: row.id, status: 'member', ...(inside || manages ? {} : { user: IN_HUB }) },
       select: {
@@ -271,6 +281,7 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
       },
     }),
     namesFor(person),
+    manages ? countWaiting([row.id]) : undefined,
   ])
   // Rule 53: a role stands beside each of its holders who shows here; one that nobody holds
   // is open, and one whose holders are all outside the hub stands nowhere for whoever is not
@@ -302,7 +313,7 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     })
     .sort((a, b) => order.indexOf(a.access) - order.indexOf(b.access) || byName(a, b))
   return {
-    ...card,
+    ...cardOf(person, cardRow, names, waiting),
     expectations,
     questions,
     members,
@@ -445,7 +456,7 @@ export async function getRole(
   const named = await namesFor(person)
   return {
     ...{ id, name, description },
-    team: cardOf(person, group, new Map()),
+    team: cardOf(person, group, named),
     holders: role.holders
       .map(({ membership }) => membership.user)
       .filter((user) => own || inHub(user))
@@ -475,8 +486,8 @@ export async function invitedTo(person: Person, slug: string): Promise<Invitatio
     where: { slug, ...ONLY_TEAMS, AND: [visibleTo(person)] },
     select: cardFields(person),
   })
-  const card = row && cardOf(person, row, new Map())
-  return card?.way ? { kind: card.kind, name: card.name, slug: card.slug, way: card.way } : null
+  const way = row && wayInto(person, row)
+  return way ? { kind: row.kind as TeamKind, name: row.name, slug: row.slug, way } : null
 }
 
 /**

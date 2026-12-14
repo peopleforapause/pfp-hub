@@ -175,7 +175,7 @@ export const localGroupSubject = (team: string) => `${team} is a local group now
 
 /**
  * To whoever sent a local circle's application, and to the lead it named: it was
- * accepted (Spec 15). `lead` is the lead's name, as the hub shows it on the group's page.
+ * accepted (Spec 15). `lead` is the lead's name, as whoever it goes to reads it (rule 6).
  */
 export function LocalGroupEmail({ group, url, lead }: Of & { lead: string }) {
   return (

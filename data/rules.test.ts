@@ -7,6 +7,7 @@ import { added } from '@/lib/manage'
 import { getGroup, listGroups } from './groups'
 import {
   addGroup,
+  addRole,
   addTask,
   getManaged,
   moveTask,
@@ -30,6 +31,7 @@ import {
   removeMember,
   undoDecision,
 } from './memberships'
+import { getMap } from './map'
 import { deleteMessage, sendDm } from './messages'
 import type { Person } from './people'
 import { prisma } from './prisma'
@@ -69,7 +71,7 @@ import {
   renameSection,
   updateResource,
 } from './resources'
-import { listTeams } from './teams'
+import { getRole, getTeam, listTeams } from './teams'
 
 // One test per access rule of data/rules.ts, on the same small world:
 // a stream (a project joined by application) led by `lead` with a member, an applicant and a
@@ -423,14 +425,14 @@ describe('rule 1: anyone signed in reads the public content', () => {
       {
         name: 'Iowa City',
         kind: 'local_group',
-        lead: { name: 'Other Lead' },
+        lead: { id: otherLead.id },
         memberCount: 1,
         membership: null,
       },
       {
         name: 'Town halls',
         kind: 'project',
-        lead: { name: 'Lead' },
+        lead: { id: lead.id },
         memberCount: 1,
         membership: null,
       },
@@ -672,16 +674,16 @@ describe('rule 6: who reads a profile', () => {
     const outside = await createPerson({ name: 'Outside', standing: 'invited' })
     const people = await listPeople(stranger)
     expect(people?.map((person) => person.name)).toEqual(
-      ['Admin', 'Applicant', 'Lead', 'Member', 'Other Lead', 'Rejected', 'Stranger'].sort(),
+      ['Admin', 'Applicant', 'Lead', 'Member', 'Other L.', 'Rejected', 'Stranger'].sort(),
     )
     expect(people?.map((person) => person.id)).not.toContain(outside.id)
-    for (const person of [member, applicant, rejected, otherLead]) {
+    for (const person of [member, applicant, rejected, lead]) {
       expect(await getProfile(stranger, person.id)).toMatchObject({ name: person.name })
     }
     expect(await getProfile(member, stranger.id)).toMatchObject({ about: 'About the stranger' })
   })
 
-  it('gives a name whole to its owner, admins, and whoever manages what its person is in or applied to, and an admin’s and a lead’s to everyone; anybody else reads its first word and initial (since 2026-11-30)', async () => {
+  it('gives a name whole to its owner, admins, and whoever manages what its person is in or applied to, and an admin’s to everyone; anybody else reads its first word and initial (since 2026-11-30), a lead’s too (since 2026-12-14)', async () => {
     const names = {
       member: 'Mia Member',
       applicant: 'Abe Applicant',
@@ -700,14 +702,20 @@ describe('rule 6: who reads a profile', () => {
     }
     const nameOf = async (viewer: Person, person: Person) =>
       (await getProfile(viewer, person.id))?.name
-    // Admins and leads, whole to everyone, the stranger who shares nothing with them too.
+    // An admin's, whole to everyone, the stranger who shares nothing with them too.
     expect(await nameOf(stranger, admin)).toBe('Ada Admin')
-    expect(await nameOf(stranger, lead)).toBe('Lea Lead')
-    expect(await nameOf(stranger, otherLead)).toBe('Ola Other')
-    // Anybody else's to whoever shares nothing with them, a member of the same stream too, which
-    // the form of their profile tells them.
-    for (const contact of [admin, lead, otherLead]) expect(await isNamedShort(contact)).toBe(false)
-    expect(await isNamedShort(member)).toBe(true)
+    expect(isNamedShort(admin)).toBe(false)
+    // A lead's as anybody's, to the members of what they lead too, which the form of their
+    // profile tells them; whole to whoever manages another group they are in.
+    for (const reader of [stranger, member, applicant, otherLead]) {
+      expect(await nameOf(reader, lead)).toBe('Lea L.')
+    }
+    for (const person of [lead, otherLead, member]) expect(isNamedShort(person)).toBe(true)
+    expect(await nameOf(lead, lead)).toBe('Lea Lead')
+    await createMembership(lead.id, localGroup.id, 'member')
+    expect(await nameOf(otherLead, lead)).toBe('Lea Lead')
+    await prisma.membership.deleteMany({ where: { userId: lead.id, groupId: localGroup.id } })
+    // And so to whoever shares nothing with them, a member of the same stream too.
     expect(await nameOf(stranger, member)).toBe('Mia M.')
     expect(await nameOf(member, applicant)).toBe('Abe A.')
     expect(await nameOf(applicant, member)).toBe('Mia M.')
@@ -739,13 +747,13 @@ describe('rule 6: who reads a profile', () => {
     expect(listed?.map(({ name }) => name)).toEqual([
       'Abe Applicant',
       'Ada Admin',
-      'Lea Lead',
+      'Lea L.',
       'Mia M.',
-      'Ola Other',
+      'Ola O.',
       'Rex R.',
       'Sue S.',
     ])
-    for (const last of ['Member', 'Rejected', 'Stranger']) {
+    for (const last of ['Lead', 'Member', 'Other', 'Rejected', 'Stranger']) {
       expect(JSON.stringify(listed)).not.toContain(last)
     }
     // A stream's list of members, which its members read, as its lead and a member read it.
@@ -758,6 +766,46 @@ describe('rule 6: who reads a profile', () => {
       'Mia Member',
       'Rex Rejected',
     ])
+  })
+
+  it('gives nobody who manages nothing a lead’s last name, on a page that names them or in what it gives its scripts (since 2026-12-14)', async () => {
+    const names = { [lead.id]: 'Lea Leadbetter', [otherLead.id]: 'Ola Otterson' }
+    for (const [id, name] of Object.entries(names)) {
+      await prisma.user.update({ where: { id }, data: { name, zip: '52240', state: 'IA' } })
+    }
+    const iowa = { place: 'Iowa City, IA', zip: '52240' }
+    await prisma.group.update({ where: { id: localGroup.id }, data: iowa })
+    await createMembership(otherLead.id, localGroup.id, 'member')
+    const team = await createGroup({ ...NATIONAL_TEAM, slug: 'comms', leadId: lead.id })
+    for (const person of [lead, otherLead, member]) {
+      await createMembership(person.id, team.id, 'member')
+    }
+    const role = { name: 'Press', description: '', holders: [lead.id, otherLead.id], several: true }
+    expect(await addRole(lead, team.id, role)).toBe(true)
+    const press = await prisma.role.findFirstOrThrow()
+    for (const reader of [stranger, member]) {
+      const given = JSON.stringify(
+        await Promise.all([
+          listTeams(reader),
+          getTeam(reader, 'comms'),
+          getTeam(reader, 'iowa-city'),
+          getRole(reader, 'comms', press.id),
+          listProjects(reader),
+          getProject(reader, 'town-halls'),
+          listGroups(reader),
+          getGroup(reader, 'town-halls'),
+          listMembers(reader, team.id),
+          listPeople(reader),
+          getProfile(reader, lead.id),
+          getMap(reader, { kind: 'us' }),
+          getMap(reader, { kind: 'group', slug: 'iowa-city' }),
+        ]),
+      )
+      for (const [first, last] of ['Lea Leadbetter', 'Ola Otterson'].map((one) => one.split(' '))) {
+        expect(given, reader.name).toContain(`"${first} ${last[0]}."`)
+        expect(given, reader.name).not.toContain(last)
+      }
+    }
   })
 
   it('shows whoever is not in the hub as before v2: a lead’s to anyone', async () => {

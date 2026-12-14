@@ -15,8 +15,8 @@ async function main() {
   // `-- --json`: for scripts/walkthrough.py, the cast, where the channel of each team and
   // project is, and where a DM with each person is: their addresses hold a group's or a
   // person's id, which every seeding makes anew. And each person as rule 6 has them (`people`):
-  // their name and Discord name, whether everyone reads their name whole (an admin's, a
-  // lead's), and whether they manage a group, and so read more of others'.
+  // their name and Discord name, whether everyone reads their name whole (an admin's), and
+  // whether they manage a group, and so read more of others'.
   if (process.argv.includes('--json')) {
     const cast = CAST.map(([state, key]) => ({ state, email: emailOf(key) }))
     const groups = await prisma.group.findMany({ select: { id: true, slug: true } })
@@ -25,7 +25,6 @@ async function main() {
       where: {
         email: { in: Object.keys(PEOPLE).map((key) => emailOf(key as keyof typeof PEOPLE)) },
       },
-      include: { _count: { select: { ledGroups: true } } },
     })
     const dms = Object.fromEntries(
       people.map(({ id, email }) => [email.slice(0, email.indexOf('@')), dmPath(id)]),
@@ -63,7 +62,7 @@ async function main() {
         name: person.name,
         discord: person.discordName,
         inHub: inHub(person),
-        whole: person.isAdmin || person._count.ledGroups > 0,
+        whole: person.isAdmin,
         manages: (await prisma.group.count({ where: managedBy(person) })) > 0,
       })),
     )
