@@ -112,17 +112,16 @@ export async function withdraw(formData: FormData): Promise<void> {
 }
 
 /**
- * "Send application", of a role's own (rule 73): it waits, whoever reviews the team's
- * applications is told after the response, and the role's page says what follows. The same form
+ * "Send application", of a role's own (rule 73), with a text or without one: it waits, whoever
+ * reviews the team's applications is told after the response, and the role's page says what
+ * follows. The same form
  * sent twice goes to that page as it is; one that the role no longer takes (somebody else has it,
  * say) comes back as it was written.
  */
 export async function sendRoleApplication(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const { team, id } = roleOf(formData)
-  const text = lines(formData.get('text'))
-  if (!text) return sendBack(person, formData, ['Your answer is empty.'])
-  const applied = await applyForRole(person, id, text)
+  const applied = await applyForRole(person, id, lines(formData.get('text')))
   if (applied) after(() => notifyRoleReviewers(applied))
   else if ((await getRole(person, team.slug, id))?.way !== 'waiting') {
     return sendBack(person, formData, ['This role takes no applications now.'])

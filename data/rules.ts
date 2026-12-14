@@ -595,8 +595,8 @@ import type { Person } from './people'
  * 73. A member of a team (its lead, a team member, a trial team member) claims an open role of it
  *     (53) with one click: they hold it at once, and where two claim one that a single person is
  *     to hold, one of them does. Where whoever manages the team set it so, they apply for it
- *     instead, with a text; whoever manages the team claims it all the same, as they could give
- *     it to themselves. An application waits, one of a person's for a role at a time, until
+ *     instead, with a text or without; whoever manages the team claims it all the same, as they
+ *     could give it to themselves. An application waits, one of a person's for a role at a time, until
  *     whoever manages the team, who reads it with what a lead reviews of an applicant (4), and
  *     admins in the one list of every application (5), accepts it, and its applicant holds the
  *     role, or rejects it; until its applicant withdraws it; or until they claim the role or

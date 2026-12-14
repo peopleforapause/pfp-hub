@@ -789,9 +789,11 @@ function Applications({
               accept={decideRoleApplication.bind(null, application.id, true)}
               reject={decideRoleApplication.bind(null, application.id, false)}
             >
-              <p className="mb-3 whitespace-pre-line" data-testid="application-text">
-                {application.text}
-              </p>
+              {application.text && (
+                <p className="mb-3 whitespace-pre-line" data-testid="application-text">
+                  {application.text}
+                </p>
+              )}
             </Waiting>
           ))}
         </ul>

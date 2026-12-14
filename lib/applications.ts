@@ -49,11 +49,18 @@ export function soleQuestion(kind: GroupKind): string {
 export const COMMUNITY_QUESTION = 'Your local circle'
 
 /**
- * What an application for a team's role asks (rule 73), and under which words an application to
- * a team that was begun on the page of one of its roles keeps that role's name, first among its
- * answers.
+ * What an application for a team's role asks (rule 73), and takes no answer to as well, so that
+ * nobody has to argue that they are good enough (Simon, 2026-12-14): by the first name of the
+ * team's lead, or us where it has none.
  */
-export const ROLE_FIT = soleQuestion('vacancy')
+export function askedForRole(lead: { name: string } | null): string {
+  return `Anything you’d like ${lead ? firstNameOf(lead.name) : 'us'} to know?`
+}
+
+/**
+ * Under which words an application to a team that was begun on the page of one of its roles keeps
+ * that role's name, first among its answers (rule 73).
+ */
 export const ROLE_QUESTION = 'Role'
 
 /** A question says so itself where it may be left unanswered: "LinkedIn profile (optional)". */

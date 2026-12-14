@@ -99,8 +99,8 @@ export type RoleApplied = {
 }
 
 /**
- * Rule 73: a member of a team applies for an open role of it that is by application, with a text:
- * it waits for whoever manages the team. Null, changing nothing, for anybody else (whoever manages
+ * Rule 73: a member of a team applies for an open role of it that is by application, with a text
+ * or an empty one: it waits for whoever manages the team. Null, changing nothing, for anybody else (whoever manages
  * the team claims it), for a role that is theirs or that they wait for, for one that members
  * claim, and for one that is not open.
  */

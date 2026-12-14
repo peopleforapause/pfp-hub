@@ -49,6 +49,16 @@ const MINUTE = 60_000
 const BASE = process.env.LOOP_TEST_BASE ? Date.parse(process.env.LOOP_TEST_BASE) : null
 const later = (minutes: number) => new Date((BASE ?? Date.now()) + minutes * MINUTE)
 
+/** The next 8 in the morning by a zone's clock. */
+const nextMorning = (zone: string) => momentIn(dayAfter(lastMorning(later(0), zone)), 8, zone)
+
+/** A state, with its zone, whose next morning is hours from the test's minutes: Hawaii or New York. */
+function farFromMorning(): [state: string, zone: string] {
+  return nextMorning('Pacific/Honolulu') > nextMorning('America/New_York')
+    ? ['HI', 'Pacific/Honolulu']
+    : ['NY', 'America/New_York']
+}
+
 /** A channel's message as the database has it, written `seconds` ago. */
 async function wrote(person: Person, groupId: string, text: string, seconds = 0) {
   const conversation = await prisma.conversation.upsert({
@@ -157,12 +167,7 @@ describe('the email within 10 minutes (Spec 17.1)', () => {
   })
 
   it('sends a person 10 in a day at most, from one 8 in the morning by their clock to the next: the last says so, and what waited goes at the next 8 (the vault’s item "cap the hub’s emails after 10 minutes at 10 a day")', async () => {
-    // A reader whose next morning is hours from the test's minutes: in Honolulu or in New York.
-    const next = (zone: string) => momentIn(dayAfter(lastMorning(later(0), zone)), 8, zone)
-    const [state, zone] =
-      next('Pacific/Honolulu') > next('America/New_York')
-        ? ['HI', 'Pacific/Honolulu']
-        : ['NY', 'America/New_York']
+    const [state, zone] = farFromMorning()
     const reader = await createPerson({ name: 'Hana Reader', state })
     // One that left empty, or was given up, is none of the day's.
     await prisma.messageEmail.createMany({
@@ -187,10 +192,10 @@ describe('the email within 10 minutes (Spec 17.1)', () => {
     // The eleventh waits, however long it stands unread that day,
     await sendDm(other, reader.id, 'Message 11.')
     await runMessaging(later(15 * 11))
-    await runMessaging(new Date(next(zone).getTime() - MINUTE))
+    await runMessaging(new Date(nextMorning(zone).getTime() - MINUTE))
     expect(to(reader)).toHaveLength(10)
     // and goes at 8, in the first of the next day's.
-    await runMessaging(next(zone))
+    await runMessaging(nextMorning(zone))
     expect(to(reader)).toHaveLength(11)
     expect(words(to(reader)[10])).toContain('Message 11.')
     expect(words(to(reader)[10])).not.toContain(last)
@@ -733,6 +738,8 @@ describe('what reaches a team’s lead of its roles (rule 73; since 2026-12-14)'
 
 describe('what reaches a task’s people (the vault’s item "map the hub’s triggers and notifications as a flowchart", Decided changes, 1)', () => {
   it('emails whom a task is given to, and what is written in its discussion, within 10 minutes, as a reply', async () => {
+    const [state] = farFromMorning()
+    await prisma.user.update({ where: { id: other.id }, data: { state } })
     await createMembership(other.id, project.id, 'member', null, secondsAgo(3600))
     const task = { title: 'Book a room', body: '', people: [member.id] }
     expect(await addTask(creator, project.id, task)).toBe(true)

@@ -639,9 +639,10 @@ model RoleHolder {
   @@map("role_holders")
 }
 
-/// An application for a role by a member of its team (rule 73), with what they wrote, while it
-/// waits: accepted, it is a `RoleHolder`; rejected, withdrawn or overtaken by a claim, it is
-/// gone. Its keys are a holder's: whatever ends the membership takes it with it.
+/// An application for a role by a member of its team (rule 73), with what they wrote (empty where
+/// they wrote nothing), while it waits: accepted, it is a `RoleHolder`; rejected, withdrawn or
+/// overtaken by a claim, it is gone. Its keys are a holder's: whatever ends the membership takes
+/// it with it.
 model RoleApplication {
   id         String     @id @default(uuid())
   roleId     String     @map("role_id")

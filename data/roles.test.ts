@@ -267,6 +267,20 @@ describe('rule 73: or apply for them, where whoever manages the team set it so',
     expect(await holders(press)).toEqual([])
   })
 
+  it('takes one without a text, which is decided like any other', async () => {
+    const press = await role('Press officer', { byApplication: true, several: true })
+    for (const person of [member, trial]) {
+      expect(await applyForRole(person, press.id, '')).not.toBeNull()
+    }
+    const asked = (await listRoleApplications(teamLead, comms.id))!
+    expect(asked.map(({ text }) => text)).toEqual(['', ''])
+    const of = (person: Person) => asked.find(({ user }) => user.id === person.id)!.id
+    expect(await decideOnRole(teamLead, of(member), true)).toMatchObject({ accepted: true })
+    expect(await decideOnRole(teamLead, of(trial), false)).toMatchObject({ accepted: false })
+    expect(await holders(press)).toEqual(['Mia Member'])
+    expect(await ways(press, [trial])).toEqual(['apply'])
+  })
+
   it('takes none for a role that members claim, one that somebody holds, or one that is theirs', async () => {
     const open = await role('Designer')
     const held = await role('Press officer', { byApplication: true }, trial)

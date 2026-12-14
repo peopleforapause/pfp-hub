@@ -3,6 +3,7 @@ import type { Person } from '@/data/people'
 import { outbox } from '@/test/outbox'
 import {
   answerField,
+  askedForRole,
   isOptional,
   notifyApplicant,
   notifyReviewers,
@@ -170,6 +171,13 @@ describe('the emails', () => {
     ])
     expect(outbox[0].text).toContain('set up a call')
     expect(outbox[0].text).toContain('Dana, People for a Pause')
+  })
+
+  it('asks of one for a team’s role what its lead is to know, by their first name, or us without one', () => {
+    for (const name of ['Dana Whitfield', 'Dana W.']) {
+      expect(askedForRole({ name })).toBe('Anything you’d like Dana to know?')
+    }
+    expect(askedForRole(null)).toBe('Anything you’d like us to know?')
   })
 
   // Rule 73; since 2026-12-14.

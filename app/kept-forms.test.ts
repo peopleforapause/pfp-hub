@@ -758,15 +758,15 @@ describe('the forms of applying', () => {
       expect(await prisma.roleApplication.count()).toBe(0)
     })
 
-    it('gives back one that is empty, and one for a role that somebody has by now', async () => {
-      const empty = await refused(
-        teams.sendRoleApplication,
-        application(' \r\n '),
-        volunteer,
-        page(),
-      )
-      expectGivenBack(empty.kept, application(' \r\n '))
-      expect(empty.kept.said).toEqual(['Your answer is empty.'])
+    it('sends one that is empty like any other', async () => {
+      const there = `redirect /teams/comms/roles/${role.id}`
+      expect(await led(teams.sendRoleApplication, application(' \r\n '))).toBe(there)
+      expect(await prisma.roleApplication.findMany()).toMatchObject([{ text: '' }])
+      await later[0]()
+      expect(outbox.map(({ to }) => to)).toEqual([admin.email])
+    })
+
+    it('gives back one for a role that somebody has by now', async () => {
       await prisma.roleHolder.create({
         data: { roleId: role.id, userId: admin.id, groupId: comms.id },
       })
