@@ -41,6 +41,8 @@ async function toDelete(where: { email: string } | { id: string }) {
     },
   })
   if (!user) return null
+  // They hang on the memberships (rule 73), and go with them.
+  const roleApplications = await prisma.roleApplication.count({ where: { userId: user.id } })
   return {
     id: user.id,
     email: user.email,
@@ -49,6 +51,8 @@ async function toDelete(where: { email: string } | { id: string }) {
     leads: user.ledGroups.map(({ name }) => name),
     rows: {
       memberships: user._count.memberships,
+      // Their applications for a team's roles, which wait (rule 73).
+      roleApplications,
       // The tasks for everyone they did, and the steps of them they ticked (rule 8).
       tasksDone: user._count.progress,
       stepsTicked: user._count.stepTicks,
@@ -98,7 +102,7 @@ export function ownAccount(person: Person) {
 
 /**
  * For the command: deletes the person's row, and with it (the schema's cascades) their
- * applications and memberships, the tasks for everyone they did and the steps of them they
+ * applications and memberships, with the roles they hold or applied for, the tasks for everyone they did and the steps of them they
  * ticked, their places on tasks, the announcements they
  * marked done, feedback with what an admin replied to it by email, sessions, sign-in links,
  * linked accounts, the pages they opened, how far they read in Messages, their reactions, the

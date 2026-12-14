@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import {
   CheckBox,
+  Choice,
   FormActions,
   FormCard,
   Marks,
@@ -25,8 +26,10 @@ import { deleteRole, saveRole } from '../actions'
 // A team's role's form in Manage (rule 53; since 2026-11-29; the vault's item "create a role
 // feature within Teams in the hub", Spec 11), built as a project's task's is, for whoever manages
 // the team (a local community's members do not): its name; its text, where all else of it
-// stands, which a new role's starts with four headings to write below (`NEW_ROLE_TEXT`);
-// whether it shows as an open role even while somebody holds it, among the team's open roles (a
+// stands, which a new role's starts with four headings to write below (`NEW_ROLE_TEXT`); how
+// the team's members get it, by a click, as a new one starts, or by application (rule 73; since
+// 2026-12-14, as Simon asked: the vault's item "let team members claim or apply for open roles on
+// the hub"); whether it shows as an open role even while somebody holds it, among the team's open roles (a
 // box, not ticked for a new one; since 2026-12-09, the vault's item "let several people share a
 // role of a hub team", as Matilda asked; its words Simon's: the vault's item "move a team's open
 // roles below its projects and make the role form's box say what it does"); and "Held by", a box for each of the
@@ -75,6 +78,7 @@ export default async function RoleFormPage({
               description: role.description,
               holders: role.holders.join(','),
               several: role.several,
+              byApplication: role.byApplication,
             }}
           />
         )}
@@ -94,6 +98,14 @@ export default async function RoleFormPage({
           kept={kept}
           markdown
           testId="role-description"
+        />
+        <Choice
+          name="get"
+          legend="How people get it"
+          options={{ claim: 'Team members can claim it', application: 'By application' }}
+          defaultValue={role?.byApplication ? 'application' : 'claim'}
+          kept={kept}
+          testId="role-get"
         />
         <CheckBox
           name="several"

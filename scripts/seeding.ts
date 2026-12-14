@@ -72,7 +72,7 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'active',
     'laura',
-    'some weeks in: created the Asheville local circle, trial team member of Comms, where she is Newsletter editor with Diane, waits on Community engagement, a project of her own that waits to be listed',
+    'some weeks in: created the Asheville local circle, trial team member of Comms, where she is Newsletter editor with Diane, may claim Designer and waits on Social media manager, waits on Community engagement, a project of her own that waits to be listed',
   ],
   ['month-end', 'hannah', 'as active, and her trial month is over'],
   ['accepted-nearby', 'marcus', 'just accepted; the Asheville local circle is 4 miles away'],
@@ -437,7 +437,7 @@ export async function seed(): Promise<void> {
       },
     })
     teams[team.slug] = id
-    // Its roles (rule 53), each held by members of it, or open.
+    // Its roles (rule 53), each held by members of it, or open, with who applied for it (73).
     for (const role of team.roles ?? []) {
       await prisma.role.create({
         data: {
@@ -446,7 +446,11 @@ export async function seed(): Promise<void> {
           name: role.name,
           description: role.text,
           several: role.several ?? false,
+          byApplication: role.byApplication ?? false,
           holders: { create: (role.holders ?? []).map((key) => ({ userId: people[key] })) },
+          applications: {
+            create: (role.applied ?? []).map(([key, text]) => ({ userId: people[key], text })),
+          },
         },
       })
     }

@@ -2,17 +2,24 @@ import { ActionButton, EmailLayout, Paragraph } from './layout'
 
 // The emails of applying and its review (Spec 14, 16, 18, 22). None names the applicant or
 // quotes what they wrote: the name is theirs to choose, and a lead reads the rest in the hub.
-// What they name is a group, whose name its lead or the core team typed in.
+// What they name is a group, and of an application for a role of a team (rule 73) the role too
+// (`role`), whose names its lead or the core team typed in.
 
-type Of = { group: string; url: string }
+type Of = { group: string; url: string; role?: string }
 
-export const newApplicationSubject = (group: string) => `New application: ${group}`
+/** What was applied to: "to Comms team", "for the role “Designer” in Comms team". */
+const appliedTo = ({ group, role }: { group: string; role?: string }) =>
+  role ? `for the role “${role}” in ${group}` : `to ${group}`
+
+export const newApplicationSubject = (group: string, role?: string) =>
+  `New application: ${role ? `${role}, ${group}` : group}`
 
 /** To the lead of the group, or to the admins where it has none: one came in. */
-export function NewApplicationEmail({ group, url }: Of) {
+export function NewApplicationEmail({ url, ...to }: Of) {
+  const applied = `Someone has applied ${appliedTo(to)}.`
   return (
-    <EmailLayout preview={`Someone has applied to ${group}.`}>
-      <Paragraph>Someone has applied to {group}.</Paragraph>
+    <EmailLayout preview={applied}>
+      <Paragraph>{applied}</Paragraph>
       <ActionButton href={url}>Review it</ActionButton>
     </EmailLayout>
   )
@@ -30,14 +37,15 @@ export function AcceptedEmail({ group, url }: Of) {
   )
 }
 
-export const rejectedSubject = (group: string) => `Your application to ${group}`
+export const rejectedSubject = (group: string, role?: string) =>
+  `Your application ${appliedTo({ group, role })}`
 
 /** To the applicant, rejected; they can apply again. */
-export function RejectedEmail({ group, url, vacancy }: Of & { vacancy: boolean }) {
+export function RejectedEmail({ url, vacancy, ...to }: Of & { vacancy: boolean }) {
   return (
-    <EmailLayout preview={`About your application to ${group}.`}>
+    <EmailLayout preview={`About your application ${appliedTo(to)}.`}>
       <Paragraph>
-        Thank you for applying to {group}. We can’t take your application further this time.
+        Thank you for applying {appliedTo(to)}. We can’t take your application further this time.
       </Paragraph>
       <Paragraph>
         {vacancy

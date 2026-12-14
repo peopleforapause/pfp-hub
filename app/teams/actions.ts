@@ -4,19 +4,23 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { addGroup } from '@/data/manage'
-import { createCommunity, getTeam, requestLocalGroup } from '@/data/teams'
+import type { Person } from '@/data/people'
+import { applyForRole, claimRole, giveRoleBack, withdrawFromRole } from '@/data/roles'
+import { createCommunity, getRole, getTeam, requestLocalGroup } from '@/data/teams'
+import { notifyRoleReviewers } from '@/lib/applications'
 import { forgetGroupInvite } from '@/lib/group-invite'
 import { tellAdminsOfNewGroup, tellAdminsOfRequest } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
-import { adminErrorsPath, groupPath, helloPath, pageAfterSignIn } from '@/lib/links'
+import { adminErrorsPath, groupPath, helloPath, pageAfterSignIn, rolePath } from '@/lib/links'
 import { addedBy, readContent, readNewSettings } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { readCommunity, readLocalGroupRequest } from '@/lib/teams'
-import { oneLine } from '@/lib/text'
+import { lines, oneLine } from '@/lib/text'
 
 // What only a team has (the project ",create hub v2", Spec 14.8, 15, 18, 19; P 18, 19): an
 // admin's adding a national team or local group, creating a local community, a community's
-// application to become a local group, and saying no to a local group's invitation (rule 52). Joining, applying, leaving and withdrawing are
+// application to become a local group, saying no to a local group's invitation (rule 52), and
+// what its members do with its roles (rule 73). Joining, applying, leaving and withdrawing are
 // app/projects/actions.ts, for projects and teams alike. A form that is not saved comes back
 // as it was sent, saying why (`sendBack` in lib/kept.ts).
 
@@ -68,6 +72,63 @@ export async function dismissGroupInvite(formData: FormData): Promise<void> {
   await forgetGroupInvite()
   revalidatePath('/', 'layout')
   redirect(pageAfterSignIn(oneLine(formData.get('back'))))
+}
+
+/** The role that a form of its page is of: its id, and its team as its address names it. */
+const roleOf = (formData: FormData) => ({
+  team: { slug: oneLine(formData.get('slug')) },
+  id: oneLine(formData.get('role')),
+})
+
+/**
+ * "Claim this role", "Give this role back" and "Withdraw", on a role's page (rule 73), each back to
+ * that page, at its team's address of now, which shows what is so now: also where nothing
+ * changed, as somebody else claimed it first.
+ */
+async function onRole(
+  formData: FormData,
+  act: (person: Person, roleId: string) => Promise<{ slug: string } | null>,
+): Promise<never> {
+  const person = await requireInHub()
+  const { team, id } = roleOf(formData)
+  const done = await act(person, id)
+  revalidatePath('/', 'layout')
+  redirect(rolePath(done ?? team, id))
+}
+
+/** "Claim this role": they hold it, which the team's channel says. */
+export async function claim(formData: FormData): Promise<void> {
+  await onRole(formData, claimRole)
+}
+
+/** "Give back", below "Give this role back": they hold it no more, which the channel says too. */
+export async function giveBack(formData: FormData): Promise<void> {
+  await onRole(formData, giveRoleBack)
+}
+
+/** "Withdraw", below what follows a sent application for a role: it is gone; nobody is told. */
+export async function withdraw(formData: FormData): Promise<void> {
+  await onRole(formData, withdrawFromRole)
+}
+
+/**
+ * "Send application", of a role's own (rule 73): it waits, whoever reviews the team's
+ * applications is told after the response, and the role's page says what follows. The same form
+ * sent twice goes to that page as it is; one that the role no longer takes (somebody else has it,
+ * say) comes back as it was written.
+ */
+export async function sendRoleApplication(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const { team, id } = roleOf(formData)
+  const text = lines(formData.get('text'))
+  if (!text) return sendBack(person, formData, ['Your answer is empty.'])
+  const applied = await applyForRole(person, id, text)
+  if (applied) after(() => notifyRoleReviewers(applied))
+  else if ((await getRole(person, team.slug, id))?.way !== 'waiting') {
+    return sendBack(person, formData, ['This role takes no applications now.'])
+  }
+  revalidatePath('/', 'layout')
+  redirect(rolePath(applied?.group ?? team, id))
 }
 
 /**

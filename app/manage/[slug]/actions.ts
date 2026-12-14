@@ -29,10 +29,11 @@ import {
   undoDecision,
 } from '@/data/memberships'
 import { getPerson, type Person } from '@/data/people'
+import { decideOnRole } from '@/data/roles'
 import { endProject, reopenProject, requestListing } from '@/data/projects'
 import { discordOfGroup } from '@/data/discord'
 import { addEvent, removeEvent, updateEvent, type EventPlace } from '@/data/events'
-import { notifyApplicant } from '@/lib/applications'
+import { notifyApplicant, notifyRoleApplicant } from '@/lib/applications'
 import { dropGroupRoleLogged, syncGroupLogged, syncRolesLogged } from '@/lib/discord'
 import type { Part } from '@/emails/hub'
 import { emailEvent, tellAdminsOfRequest, tellOfAdding, tellOfPart } from '@/lib/hub'
@@ -64,7 +65,7 @@ import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
 // The actions of Manage (the project ",create hub v2", Spec 14.1). Who may do what is the
-// data-access module's (rules 10, 11, 44 to 48 and 53). A form that is not saved, for what it
+// data-access module's (rules 10, 11, 44 to 48, 53 and 73). A form that is not saved, for what it
 // holds or because its user may no longer change what it changes, comes back as it was sent,
 // saying why (`sendBack` in lib/kept.ts), and nothing has changed; the browser has checked
 // what it can before (components/form.tsx). Of a form that is saved, only what its user
@@ -487,6 +488,23 @@ export async function acceptApplication(membershipId: string, formData: FormData
 /** Reject, of an application that waits. */
 export async function rejectApplication(membershipId: string, formData: FormData): Promise<void> {
   await decideApplication(membershipId, formData, 'rejected')
+}
+
+/**
+ * Accept (`accept`) or Reject, of an application for one of a team's roles (rule 73): the
+ * applicant, who holds the role with the one, is told after the response.
+ */
+export async function decideRoleApplication(
+  applicationId: string,
+  accept: boolean,
+  formData: FormData,
+): Promise<void> {
+  const saved = await save(formData)
+  const person = await requireInHub()
+  const decision = await decideOnRole(person, oneLine(applicationId), accept === true)
+  if (decision) after(() => notifyRoleApplicant(decision, person))
+  revalidatePath('/', 'layout')
+  redirect(`${managePath(saved)}#applications`)
 }
 
 /** Remove, beside a member: they are in the group no more, and nobody is emailed. */

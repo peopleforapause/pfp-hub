@@ -724,6 +724,83 @@ describe('the forms of applying', () => {
     expect(await prisma.membership.count({ where: { groupId: open.id } })).toBe(1)
   })
 
+  // Rule 73; since 2026-12-14.
+  describe('for a role of one’s team', () => {
+    let comms: { id: string; slug: string }
+    let role: { id: string }
+    const page = () => `/teams/comms/roles/${role.id}/apply`
+    const led = async (action: (sent: FormData) => Promise<void>, sent: FormData) => {
+      current.person = volunteer
+      current.page = page()
+      return action(sent).catch((error: Error) => error.message)
+    }
+    const application = (text: string) => form({ slug: 'comms', role: role.id, text })
+
+    beforeEach(async () => {
+      comms = await createGroup({ kind: 'national_team', slug: 'comms', leadId: admin.id })
+      for (const { id } of [admin, volunteer]) await createMembership(id, comms.id, 'member')
+      role = await prisma.role.create({
+        data: { groupId: comms.id, name: 'Press officer', byApplication: true },
+      })
+    })
+
+    it('sends it once, tells the team’s lead, and leads back to the role', async () => {
+      const there = `redirect /teams/comms/roles/${role.id}`
+      expect(await led(teams.sendRoleApplication, application('I was a reporter.'))).toBe(there)
+      expect(later).toHaveLength(1)
+      await later[0]()
+      expect(outbox.map(({ to }) => to)).toEqual([admin.email])
+      // The same form sent twice.
+      expect(await led(teams.sendRoleApplication, application('I was a reporter.'))).toBe(there)
+      expect(later).toHaveLength(1)
+      expect(await prisma.roleApplication.count()).toBe(1)
+      expect(await led(teams.withdraw, application(''))).toBe(there)
+      expect(await prisma.roleApplication.count()).toBe(0)
+    })
+
+    it('gives back one that is empty, and one for a role that somebody has by now', async () => {
+      const empty = await refused(
+        teams.sendRoleApplication,
+        application(' \r\n '),
+        volunteer,
+        page(),
+      )
+      expectGivenBack(empty.kept, application(' \r\n '))
+      expect(empty.kept.said).toEqual(['Your answer is empty.'])
+      await prisma.roleHolder.create({
+        data: { roleId: role.id, userId: admin.id, groupId: comms.id },
+      })
+      const sent = application('I was a reporter, at length.')
+      const { to, kept } = await refused(teams.sendRoleApplication, sent, volunteer, page())
+      expect(to).toContain(`${page()}?kept=`)
+      expectGivenBack(kept, sent)
+      expect(kept.said).toEqual(['This role takes no applications now.'])
+      expect(await prisma.roleApplication.count()).toBe(0)
+      expect(later).toHaveLength(0)
+    })
+
+    it('to the team, begun on the role’s page: keeps the role’s name, first among the answers', async () => {
+      const newcomer = await createPerson({ name: 'Newcomer' })
+      const other = await createGroup({ kind: 'national_team', slug: 'policy' })
+      const send = async (person: Person, slug: string) => {
+        current.person = person
+        const sent = form({ slug, role: role.id, text: 'I write.' })
+        await projects.sendApplication(sent).catch((error: Error) => error.message)
+      }
+      const answers = async (group: { id: string }) =>
+        (
+          await prisma.membership.findUniqueOrThrow({
+            where: { userId_groupId: { userId: newcomer.id, groupId: group.id } },
+          })
+        ).applicationAnswers
+      await send(newcomer, 'comms')
+      expect(await answers(comms)).toEqual([{ question: 'Role', answer: 'Press officer' }])
+      // Another team's role is none of this one's.
+      await send(newcomer, 'policy')
+      expect(await answers(other)).toEqual([])
+    })
+  })
+
   it('for a local circle to become a local group: gives back one without a lead', async () => {
     const town = await createGroup({
       kind: 'local_community',

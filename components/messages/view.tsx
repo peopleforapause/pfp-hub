@@ -1369,8 +1369,8 @@ function Mentioned({ people }: { people: string[] }) {
 }
 
 /**
- * What a line of the hub's says (M 11), with its icon: of a task, by whom (`name`) and which
- * (`task`), and whom it mentions; that a task is past its day or due the next day stands in its
+ * What a line of the hub's says (M 11), with its icon: of a role, by whom (`name`) and which; of
+ * a task, by whom and which (`task`), and whom it mentions; that a task is past its day or due the next day stands in its
  * thread, under its name, and names it no more.
  */
 function wordsOf(
@@ -1410,6 +1410,20 @@ function wordsOf(
       ]
     case 'left':
       return ['leave', <>{name} left.</>]
+    case 'role_claimed':
+      return [
+        'user',
+        <>
+          {name} claimed the role <span className="font-bold">{line.role}</span>.
+        </>,
+      ]
+    case 'role_given_back':
+      return [
+        'user',
+        <>
+          {name} gave the role <span className="font-bold">{line.role}</span> back.
+        </>,
+      ]
     case 'done':
       return [
         'check',
@@ -1465,8 +1479,8 @@ function wordsOf(
 
 /**
  * What the hub wrote itself (M 11; the prototype's Spec 11, its HubLine): that somebody joined,
- * from their town, or marked a task done or did something else to it (`wordsOf`), which leads to
- * the task's page while it is there, with its hour; these take no reply (the prototype's
+ * from their town, or claimed a role or gave it back, or marked a task done or did something
+ * else to it (`wordsOf`), which leads to the task's page while it is there, with its hour; these take no reply (the prototype's
  * Uncertain choice 29). And that a task's due day passed while it was not done, or comes the next
  * day, naming who had it then (each as a mention), in its thread: where it begins the thread
  * (`begins`), headed by the task as a task's discussion is, and in the channel with its replies

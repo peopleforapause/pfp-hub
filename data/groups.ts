@@ -78,6 +78,10 @@ export const roleOrder = [
  */
 export const HOLDS = { membership: { status: 'member' } } satisfies Prisma.RoleHolderWhereInput
 
+/** Rule 53: a role is open while nobody holds it, and one open to more people all the same. */
+export const isOpenRole = (role: { several: boolean; holders: unknown[] }) =>
+  role.several || role.holders.length === 0
+
 /**
  * The places of a list of ids, in order, once `id` has moved `by` places up (below 0) or down,
  * as far as the list goes; null where that leaves it where it is, or it is not in the list.
@@ -129,15 +133,23 @@ export type GroupPage = GroupSummary & {
   memberContent: Prisma.GroupGetPayload<{ select: typeof memberFields }> | null
 }
 
-/** Rule 4: how many applications wait in each of these groups. */
+/** Rules 4 and 73: how many applications wait in each of these groups, for a team's roles among them. */
 export async function countWaiting(groupIds: string[]): Promise<Map<string, number>> {
   if (groupIds.length === 0) return new Map()
-  const counts = await prisma.membership.groupBy({
-    by: ['groupId'],
-    where: { groupId: { in: groupIds }, status: 'pending' },
-    _count: true,
-  })
-  return new Map(counts.map(({ groupId, _count }) => [groupId, _count]))
+  const here = { groupId: { in: groupIds } }
+  const counts = await Promise.all([
+    prisma.membership.groupBy({
+      by: ['groupId'],
+      where: { ...here, status: 'pending' },
+      _count: true,
+    }),
+    prisma.roleApplication.groupBy({ by: ['groupId'], where: here, _count: true }),
+  ])
+  const waiting = new Map<string, number>()
+  for (const { groupId, _count } of counts.flat()) {
+    waiting.set(groupId, (waiting.get(groupId) ?? 0) + _count)
+  }
+  return waiting
 }
 
 /** Every group the person may see, or those of one kind, by name: the public content. */

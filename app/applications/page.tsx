@@ -39,8 +39,8 @@ type Action = (formData: FormData) => Promise<void>
 // the local circles' applications to become a local group, with the lead each names and
 // what it has done; and the applications to lead a local group, with their answers (Spec 15). Then
 // every application to a project, a team or another vacancy, by what was applied to, whichever
-// has waited longest first: each with who waits and the way to its Manage, where they are read
-// and decided. What is decided leaves the list, and nothing here is undone: the past
+// has waited longest first, those for a team's roles among the team's (rule 73): each with who
+// waits, and for which role, and the way to its Manage, where they are read and decided. What is decided leaves the list, and nothing here is undone: the past
 // applications to the hub are a page of their own (./past), from beside the title, and a
 // project's or a team's stand in its Manage. Beside the title too, how people heard about us,
 // counted (./heard), who has signed the volunteer agreement (./agreement, rule 66), and below it
@@ -243,11 +243,15 @@ export default async function ApplicationsPage() {
                     </Link>
                   </div>
                   <ul>
-                    {applications.map(({ id, user, createdAt }) => (
+                    {applications.map(({ id, user, role, createdAt }) => (
                       <li key={id} className="border-t border-line px-4 py-2.5">
                         <span className="font-bold">{user.name}</span>{' '}
                         <span className="text-[15px] text-muted">
-                          {[user.state && stateName(user.state), `applied ${dayOf(createdAt)}`]
+                          {[
+                            role && `for the role ${role}`,
+                            user.state && stateName(user.state),
+                            `applied ${dayOf(createdAt)}`,
+                          ]
                             .filter(Boolean)
                             .join(' · ')}
                         </span>

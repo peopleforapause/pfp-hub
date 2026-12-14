@@ -881,9 +881,12 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
       id: press.id,
       name: 'Press officer',
       description: 'What the Press officer does.',
-      team: { kind: 'national_team', name: 'Comms team', slug: 'comms' },
+      team: expect.objectContaining({ kind: 'national_team', name: 'Comms team', slug: 'comms' }),
       holders: [{ id: teamLead.id, name: 'Team Lead' }],
       open: false,
+      byApplication: false,
+      // Nobody else takes it (rule 73: roles.test.ts).
+      way: null,
       canManage: false,
     })
     expect(await getRole(far, 'comms', video.id)).toMatchObject({ holders: [], open: true })

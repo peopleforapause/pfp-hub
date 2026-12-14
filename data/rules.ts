@@ -257,7 +257,7 @@ import type { Person } from './people'
  * 38. When a membership ends (19, 21), whoever left gives back their place on each of their
  *     tasks there that is not done, and the tasks they had done stay theirs, as they are (36);
  *     with a team's, also their memberships and applications in the team's projects (32), and
- *     the roles they hold in it (53).
+ *     the roles they hold in it (53) or applied for (73).
  *
  * Teams (data/teams.ts; Spec 12, 14 and 15, P 17 to 19), tested in teams.test.ts:
  *
@@ -373,9 +373,9 @@ import type { Person } from './people'
  *     roles, on its page and each on a page of its own, with who holds it; of its holders,
  *     those outside the hub show to the team's own people alone, as among its members.
  *     Whoever manages the team (39: its lead and admins; of a local community admins alone,
- *     whose members edit none of it) adds a role, changes its name, its text, who holds it and
- *     whether it is open to more people, and removes it, and gives it to members of the team
- *     alone. A role gives no rights,
+ *     whose members edit none of it) adds a role, changes its name, its text, who holds it,
+ *     whether it is open to more people and how the team's members get it (73), and removes it,
+ *     and gives it to members of the team alone. A role gives no rights,
  *     in the hub or on Discord. Whoever is given one is emailed (since 2026-12-08; before,
  *     nobody), unless they gave it to themselves; taking one emails nobody. Whatever ends a
  *     membership (13, 19, 20, 21, 27) ends that person's roles in the team (38): the role
@@ -586,6 +586,26 @@ import type { Person } from './people'
  *     hub: by the link at their foot, without signing in, and on their own profile while they
  *     are a member of a team or a project that shows. Nobody learns who else was emailed: each
  *     email is one's own.
+ *
+ * How a team's members get its roles (data/roles.ts; since 2026-12-14, Matilda's ask and Simon's
+ * word in the vault's item "let team members claim or apply for open roles on the hub"), tested in
+ * roles.test.ts:
+ *
+ * 73. A member of a team (its lead, a team member, a trial team member) claims an open role of it
+ *     (53) with one click: they hold it at once, and where two claim one that a single person is
+ *     to hold, one of them does. Where whoever manages the team set it so, they apply for it
+ *     instead, with a text; whoever manages the team claims it all the same, as they could give
+ *     it to themselves. An application waits, one of a person's for a role at a time, until
+ *     whoever manages the team, who reads it with what a lead reviews of an applicant (4), and
+ *     admins in the one list of every application (5), accepts it, and its applicant holds the
+ *     role, or rejects it; until its applicant withdraws it; or until they claim the role or
+ *     are given it. Then nothing of it is kept but in history, and they may apply again. Whoever
+ *     holds a role gives it back. Whoever is not in the team gets into it first (7, 12, 17); an
+ *     application to the team that they began on a role's page says which role it was. Whoever
+ *     reviews the team's applications (29) is emailed that one for a role came in, and its
+ *     applicant what was decided; that somebody claimed a role or gave one back is the hub's line
+ *     in the team's channel, for its lead (61), and no email of its own. Whatever ends a
+ *     membership ends that person's applications for the team's roles (38).
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

@@ -30,11 +30,12 @@ const stands = (leadId: string) =>
  */
 export async function countAllWaiting(person: Person): Promise<number | null> {
   if (!isAdmin(person)) return null
-  const [applications, requests] = await Promise.all([
+  const [applications, forRoles, requests] = await Promise.all([
     prisma.membership.count({ where: { status: 'pending' } }),
+    prisma.roleApplication.count(),
     prisma.request.count({ where: { status: 'pending' } }),
   ])
-  return applications + requests
+  return applications + forRoles + requests
 }
 
 /**

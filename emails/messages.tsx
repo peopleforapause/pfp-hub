@@ -1,6 +1,12 @@
 import { Text } from '@react-email/components'
 import { Fragment } from 'react'
-import type { Did, EmailContent, EmailedConversation, EmailedMessage } from '@/data/messages'
+import type {
+  Did,
+  EmailContent,
+  EmailedConversation,
+  EmailedMessage,
+  RoleLine,
+} from '@/data/messages'
 import { filesLine } from '@/lib/files'
 import { clockLabel, dayIn, eventDayLabel, firstNameOf, namesLabel } from '@/lib/format'
 import { SOON_A_DAY } from '@/lib/messages'
@@ -99,10 +105,15 @@ function didOf(message: EmailedMessage, kind: Did | 'done', task: string, people
   }
 }
 
+/** What somebody did to a role of their team (rule 73), as the hub's line says it to its lead. */
+const didToRole = ({ kind, role }: { kind: RoleLine; role: string }) =>
+  kind === 'role_claimed' ? `claimed the role ${role}` : `gave the role ${role} back`
+
 /** What the hub wrote itself (M 11), as a sentence. */
 function lineOf(message: EmailedMessage): string {
   const { line: said } = message
   if (!said) return ''
+  if ('role' in said) return `${said.who} ${didToRole(said)}.`
   if (!('task' in said)) return `${said.who} ${said.kind}.`
   if ('people' in said) {
     const sentence = `${said.who} ${didOf(message, said.kind, said.task, said.people)}`
@@ -117,6 +128,7 @@ function lineOf(message: EmailedMessage): string {
 function happened(message: EmailedMessage): string {
   const { by, conversation, card, line: said } = message
   if (said) {
+    if ('role' in said) return `${said.who} ${didToRole(said)} in ${conversation.name}`
     if (!('task' in said)) return `${said.who} ${said.kind} ${conversation.name}`
     if ('people' in said)
       return `${said.who} ${didOf(message, said.kind, said.task, said.people)} in ${conversation.name}`

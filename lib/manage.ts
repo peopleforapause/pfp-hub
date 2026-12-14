@@ -432,13 +432,16 @@ export function readEvent(
 /**
  * A team's role as Manage changes it (data/rules.ts, rule 53): its name, its text (markdown),
  * where all else of it stands, who holds it, by their ids, sorted, so that a form's mark of
- * them tells whether they were changed, and whether it is open to more people while held.
+ * them tells whether they were changed, whether it is open to more people while held, and
+ * whether the team's members apply for it, where they would else claim it (rule 73): of a form
+ * that did not ask that, undefined.
  */
 export type RoleContent = {
   name: string
   description: string
   holders: string[]
   several: boolean
+  byApplication?: boolean
 }
 
 /**
@@ -459,20 +462,23 @@ export function holdersOf(ids: readonly string[]): string[] {
 }
 
 /**
- * A role's form in Manage: its name, its text, whether it is open to more people (a box), and
- * "Held by", a box for each of the team's members, of which those ticked are sent. Who of them
- * is a member, the data-access module holds against the team. Null unless there is a name, of
- * `NAME_MAX` characters at most; `why` says why not.
+ * A role's form in Manage: its name, its text, how the team's members get it (`get`, one of
+ * two), whether it is open to more people (a box), and "Held by", a box for each of the team's
+ * members, of which those ticked are sent. Who of them is a member, the data-access module holds
+ * against the team. Null unless there is a name, of `NAME_MAX` characters at most; `why` says
+ * why not.
  */
 export function readRole(form: FormData, why: string[] = []): RoleContent | null {
   const name = oneLine(form.get('name'))
   if (refuse(why, [!name && 'The name is empty.', nameTooLong(name) && NAME_TOO_LONG])) return null
   const holders = form.getAll('holder').map((id) => oneLine(id).slice(0, 100))
+  const get = form.get('get')
   return {
     name,
     description: markdown(form.get('description')),
     holders: holdersOf(holders.filter(Boolean)),
     several: form.get('several') === 'on',
+    byApplication: get === null ? undefined : oneLine(get) === 'application',
   }
 }
 

@@ -306,7 +306,8 @@ export type ShownMessage = {
   byDeletedAccount: boolean
   /**
    * The hub's own line (M 11): that `about` joined, from their town while they are in the hub
-   * (rule 6), or left, or marked a task done (`task`), or did something else to it (`Did`; whom
+   * (rule 6), or left, or claimed a role of the team or gave it back (`role`, its name as it was
+   * then), or marked a task done (`task`), or did something else to it (`Did`; whom
    * they gave it to or took off it, `people`); or that the task's due day (`day`) passed while it
    * was not done, or comes the next day, and who had it then (`people`, by name, whom it
    * mentions; none: nobody). `forMe`: it counts for the reader as no message would, as it
@@ -314,6 +315,7 @@ export type ShownMessage = {
    */
   line:
     | { kind: 'joined' | 'left' | 'done'; about: Who & { town: string | null }; forMe: boolean }
+    | { kind: RoleLine; about: Who & { town: string | null }; role: string; forMe: boolean }
     | { kind: Did; about: Who & { town: string | null }; people: string[]; forMe: boolean }
     | { kind: 'overdue' | 'due_soon'; people: string[]; day: string; forMe: boolean }
     | null
@@ -579,6 +581,14 @@ const TOLD = [
 
 const isTold = (line: string | null) => TOLD.some((kind) => kind === line)
 
+/** The hub's lines that somebody claimed a role of the team, or gave one back (rule 73; `noteRole`). */
+const OF_ROLES = ['role_claimed', 'role_given_back'] as const satisfies readonly HubLine[]
+export type RoleLine = (typeof OF_ROLES)[number]
+const isOfRole = (line: string | null): line is RoleLine => OF_ROLES.some((kind) => kind === line)
+
+/** A line of the hub's that names no task: who joined or left, and what they did to a role. */
+const isOfNoTask = (line: HubLine) => line === 'joined' || line === 'left' || isOfRole(line)
+
 /**
  * Of a message `x`, whether it counts as unread for the person whose id `me` is (as `countsFor`
  * says, which this is in SQL), where it is unread: somebody else's, or a line of the hub's that
@@ -697,9 +707,11 @@ function shownMessage(
           ? null
           : line === 'joined' || line === 'left' || line === 'done'
             ? { kind: line, about, forMe }
-            : { kind: line, about, people, forMe },
+            : isOfRole(line)
+              ? { kind: line, about, role: message.text, forMe }
+              : { kind: line, about, people, forMe },
     task:
-      line && line !== 'joined' && line !== 'left'
+      line && !isOfNoTask(line)
         ? { title: message.text, number: (message.taskId && numbers.get(message.taskId)) || null }
         : task && message.taskId
           ? { title: task.title, number: numbers.get(message.taskId) ?? null }
@@ -1078,6 +1090,8 @@ function previewOf(
     const said: Record<HubLine, string> = {
       joined: `${name} joined`,
       left: `${name} left`,
+      role_claimed: `${name} claimed the role ${text}`,
+      role_given_back: `${name} gave the role ${text} back`,
       done: `${name} marked ${text} done`,
       overdue: `${text} is overdue`,
       given: `${name} changed who has ${text}`,
@@ -2361,11 +2375,37 @@ export async function noteDone(person: Person, taskId: string): Promise<void> {
 /**
  * The vault's item "map the hub's triggers and notifications as a flowchart", Decided changes,
  * 4: the hub's line that the person left the group with this id of their own accord (`leave` of
- * data/memberships.ts), in its channel, after they did; it counts for its lead alone (`LEAD`),
- * and says so to whoever has the channel on a page. None where the person has no messaging
- * (rule 55), and of a group that has no channel or has ended.
+ * data/memberships.ts), in its channel, after they did (`noteToLead`).
  */
 export async function noteLeft(person: Person, groupId: string): Promise<void> {
+  await noteToLead(person, groupId, 'left')
+}
+
+/**
+ * Rule 73: the hub's line that the person claimed a role of the team with this id, or gave it
+ * back (data/roles.ts), by the role's name, in its channel, after they did (`noteToLead`).
+ */
+export async function noteRole(
+  person: Person,
+  groupId: string,
+  did: RoleLine,
+  role: string,
+): Promise<void> {
+  await noteToLead(person, groupId, did, role)
+}
+
+/**
+ * Writes the hub's line of what the person did in a group into its channel, where all who read
+ * it see it, and it counts for the group's lead alone (`LEAD`); and says so to whoever has the
+ * channel on a page. None where the person has no messaging (rule 55), and of a group that has
+ * no channel or has ended.
+ */
+async function noteToLead(
+  person: Person,
+  groupId: string,
+  line: 'left' | RoleLine,
+  text = '',
+): Promise<void> {
   if (!hasMessaging(person)) return
   const group = await prisma.group.findFirst({
     where: { id: groupId, ...WITH_CHANNEL, ended: null },
@@ -2374,7 +2414,7 @@ export async function noteLeft(person: Person, groupId: string): Promise<void> {
   if (!group) return
   const { id: conversationId } = await conversationOf({ groupId })
   await prisma.message.create({
-    data: { conversationId, text: '', line: 'left', personId: person.id },
+    data: { conversationId, text, line, personId: person.id },
   })
   signal(groupId)
 }
@@ -3634,12 +3674,13 @@ export type EmailedMessage = {
   /** Of a DM's message, its card (M 10): the team or project asked about, or feedback answered. */
   card: { group: string } | { feedback: true } | null
   /**
-   * The hub's line (M 11): who joined or left (to the group's lead: `LEAD`); a task done, or
-   * something else done to it (`Did`), who did it and whom it mentions; a task past its day, or
+   * The hub's line (M 11): who joined or left, or claimed or gave back which role (to the
+   * group's lead: `LEAD`); a task done, or something else done to it (`Did`), who did it and whom it mentions; a task past its day, or
    * due the next day, and who had it.
    */
   line:
     | { kind: 'joined' | 'left'; who: string }
+    | { kind: RoleLine; who: string; role: string }
     | { kind: 'done' | Did; who: string; task: string; people: string[] }
     | { kind: 'overdue' | 'due_soon'; task: string; day: string; who: string[] }
     | null
@@ -3799,14 +3840,20 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
             }
           : row.line === 'joined' || row.line === 'left'
             ? { kind: row.line, who: row.person ? named(row.person) : '' }
-            : row.line
+            : isOfRole(row.line)
               ? {
                   kind: row.line,
                   who: row.person ? named(row.person) : '',
-                  task: emailName(row.text),
-                  people: mentioned,
+                  role: emailName(row.text),
                 }
-              : null,
+              : row.line
+                ? {
+                    kind: row.line,
+                    who: row.person ? named(row.person) : '',
+                    task: emailName(row.text),
+                    people: mentioned,
+                  }
+                : null,
     }
     return [message]
   })

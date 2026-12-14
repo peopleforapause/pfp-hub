@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import type { Person } from '@/data/people'
 import { outbox } from '@/test/outbox'
 import {
   answerField,
   isOptional,
   notifyApplicant,
   notifyReviewers,
+  notifyRoleApplicant,
+  notifyRoleReviewers,
   questionsOf,
   readApplication,
 } from './applications'
@@ -167,6 +170,38 @@ describe('the emails', () => {
     ])
     expect(outbox[0].text).toContain('set up a call')
     expect(outbox[0].text).toContain('Dana, People for a Pause')
+  })
+
+  // Rule 73; since 2026-12-14.
+  it('tells of an application for a team’s role, and what came of it, by the role’s name', async () => {
+    const team = { kind: 'national_team', name: 'Comms team', slug: 'comms' } as const
+    const role = { id: 'r1', name: 'Press officer' }
+    await notifyRoleReviewers({ role: role.name, group: team, reviewers: ['dana@example.org'] })
+    expect(outbox[0]).toMatchObject({
+      to: 'dana@example.org',
+      subject: 'New application: Press officer, Comms team',
+    })
+    expect(outbox[0].text).toContain(
+      'Someone has applied for the role “Press officer” in Comms team.',
+    )
+    expect(outbox[0].text).toContain('https://hub.test/manage/comms#applications')
+
+    const jo = { email: 'jo@example.com', name: 'Jo Doe' }
+    const dana = { ...decider, id: 'dana' } as Person
+    const decided = { role, group: team, applicant: jo }
+    await notifyRoleApplicant({ ...decided, accepted: true }, dana)
+    // As whoever is given a role is told.
+    expect(outbox[1]).toMatchObject({
+      to: 'jo@example.com',
+      subject: 'P4P Hub: Dana gave you the role “Press officer” in the national team “Comms team”',
+    })
+    expect(outbox[1].text).toContain('https://hub.test/teams/comms/roles/r1')
+    await notifyRoleApplicant({ ...decided, accepted: false }, dana)
+    expect(outbox[2]).toMatchObject({
+      to: 'jo@example.com',
+      subject: 'Your application for the role “Press officer” in Comms team',
+    })
+    expect(outbox[2].text).toContain('apply again')
   })
 
   it('keeps going when an email cannot be sent', async () => {

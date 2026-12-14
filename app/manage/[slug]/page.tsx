@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import type { ReactNode } from 'react'
 import { Marks, NotSaved, Refused } from '@/components/form'
 import { SHARED, ShareWith } from '@/components/project-form'
 import { SizeCheck } from '@/components/size-check'
@@ -33,10 +34,18 @@ import type { GroupEvent } from '@/data/events'
 import { getManaged, type ManagedGroup } from '@/data/manage'
 import { addsTo, listApplications, listMembers } from '@/data/memberships'
 import type { Person } from '@/data/people'
-import { dayOf, eventWhenLabel, firstNameOf, removalLabel, taskFactsLabel } from '@/lib/format'
+import { listRoleApplications } from '@/data/roles'
+import {
+  dayOf,
+  eventWhenLabel,
+  firstNameOf,
+  openRoleLabel,
+  removalLabel,
+  taskFactsLabel,
+} from '@/lib/format'
 import { keptFor, type Kept } from '@/lib/kept'
 import { hasLead, isProject, isTeam } from '@/lib/kinds'
-import { groupPath, profilePath } from '@/lib/links'
+import { groupPath, profilePath, rolePath } from '@/lib/links'
 import { editedFieldsOf, projectSettingsOf } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
 import { SHARE } from '@/lib/projects'
@@ -45,6 +54,7 @@ import { localGroupName } from '@/lib/teams'
 import { stateName } from '@/lib/zip'
 import {
   acceptApplication,
+  decideRoleApplication,
   deleteGroup,
   endManaged,
   makeLead,
@@ -102,7 +112,9 @@ import {
 // answers under the questions as they were asked, or the one text; a decided one behind
 // "Application". What anybody joins takes none, but keeps showing those it had, without Undo
 // (since 2026-11-30, when the quests that took applications stopped); a project nobody joins has
-// none.
+// none. Below those that wait to get into a team stand those for its roles (rule 73; since
+// 2026-12-14), of a team that anybody joins too, each with the role, Accept and Reject: what is
+// decided of one is gone from here.
 //
 // Why a form came back stands where its fields are: at the top for a form that was not saved,
 // which shows again as it was typed (`?kept=`, lib/kept.ts); in Admin for what admins set,
@@ -142,6 +154,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
       ? null
       : (await listApplications(person, group.id))?.filter(({ user }) => user.id !== group.leadId)
   const applied = applications?.filter((one) => one.status === 'pending' || wrote(one)) ?? []
+  const forRoles = isTeam(group.kind) ? ((await listRoleApplications(person, group.id)) ?? []) : []
   const fields = editedFieldsOf(group)
   // A project's resources stand below its tasks, as on its page (Spec 21 there).
   const resourcesBelow = isProject(group.kind) && fields.includes('resources')
@@ -219,9 +232,16 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
 
         {applications &&
           (group.byApplication ? (
-            <Applications applications={applications} open={false} />
+            <Applications
+              applications={applications}
+              forRoles={forRoles}
+              team={group}
+              open={false}
+            />
           ) : (
-            applied.length > 0 && <Applications applications={applied} open />
+            applied.length + forRoles.length > 0 && (
+              <Applications applications={applied} forRoles={forRoles} team={group} open />
+            )
           ))}
 
         <ContentBlocks
@@ -533,9 +553,8 @@ function Events({ events, told }: { events: GroupEvent[]; told?: string | string
 /**
  * A team's roles as a list (rule 53; since 2026-11-29), by name, each with who holds it, by
  * name, then "Open" where it shows as an open role all the same, or "Open" alone, where nobody
- * holds it: each line opens the role's form;
- * below, a new one. Buttons of Manage's form,
- * which save it first.
+ * holds it, and where members apply for it, "by application" (rule 73): each line opens the
+ * role's form; below, a new one. Buttons of Manage's form, which save it first.
  */
 function Roles({ roles, members }: { roles: ManagedGroup['roles']; members: Member[] }) {
   return (
@@ -558,9 +577,12 @@ function Roles({ roles, members }: { roles: ManagedGroup['roles']; members: Memb
                   {role.name}
                 </button>
                 <span className="block text-sm text-muted" data-testid="role-facts">
-                  {holders.length === 0
-                    ? 'Open'
-                    : holders.map(({ name }) => name).join(', ') + (role.several ? ' · Open' : '')}
+                  {[
+                    holders.map(({ name }) => name).join(', '),
+                    (holders.length === 0 || role.several) && openRoleLabel(role),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </span>
               </li>
             )
@@ -705,6 +727,7 @@ function Members({
 }
 
 type ApplicationRows = NonNullable<Awaited<ReturnType<typeof listApplications>>>
+type RoleApplicationRows = NonNullable<Awaited<ReturnType<typeof listRoleApplications>>>
 
 /** Whether the applicant wrote something: answers, or the one text of before v2. */
 const wrote = ({ answers, applicationText }: ApplicationRows[number]) =>
@@ -712,24 +735,64 @@ const wrote = ({ answers, applicationText }: ApplicationRows[number]) =>
 
 /**
  * The applications (Spec 17, 18): those that wait, oldest first, each with what the applicant
- * wrote and what a lead reviews of them, Accept and Reject; below, the decided ones, newest
+ * wrote and what a lead reviews of them, Accept and Reject, those for a team's roles last, each
+ * with its role (rule 73); below, the decided ones, newest
  * first, with Undo, which makes one wait again, and what they wrote behind "Application" (a
  * call follows an accepted vacancy). The lead's own membership is none of them. Of what is
  * joined with one click (`open`; since 2026-11-30) the applications it had before: who wrote
  * something, whether or not anybody decided it (a local group's that waited on 2026-11-28 were
  * accepted by a migration), without Undo, as nothing waits there.
  */
-function Applications({ applications, open }: { applications: ApplicationRows; open: boolean }) {
+function Applications({
+  applications,
+  forRoles,
+  team,
+  open,
+}: {
+  applications: ApplicationRows
+  /** Those for the roles of a team, `team`. */
+  forRoles: RoleApplicationRows
+  team: { slug: string }
+  open: boolean
+}) {
   const waiting = applications.filter(({ status }) => status === 'pending')
   const decided = applications
     .filter((one) => one.status !== 'pending' && (open ? wrote(one) : one.decidedAt))
     .sort((a, b) => Number(b.decidedAt) - Number(a.decidedAt))
   return (
     <Block title="Applications" id="applications" testId="applications">
-      {waiting.length > 0 ? (
+      {waiting.length + forRoles.length > 0 ? (
         <ul className="flex flex-col gap-4">
           {waiting.map((application) => (
-            <Waiting key={application.id} application={application} />
+            <Waiting
+              key={application.id}
+              application={application}
+              accept={acceptApplication.bind(null, application.id)}
+              reject={rejectApplication.bind(null, application.id)}
+            >
+              <Written application={application} />
+            </Waiting>
+          ))}
+          {forRoles.map((application) => (
+            <Waiting
+              key={application.id}
+              application={application}
+              role={
+                <Link
+                  href={rolePath(team, application.role.id)}
+                  className={textLink}
+                  data-testid="for-role"
+                >
+                  {application.role.name}
+                </Link>
+              }
+              accept={decideRoleApplication.bind(null, application.id, true)}
+              reject={decideRoleApplication.bind(null, application.id, false)}
+            >
+              <p className="mb-3 whitespace-pre-line" data-testid="application-text">
+                {application.text}
+              </p>
+            </Waiting>
           ))}
         </ul>
       ) : (
@@ -803,8 +866,24 @@ function Written({ application }: { application: ApplicationRows[number] }) {
   )
 }
 
-/** An application that waits: who, from where, how many hours, what they wrote. */
-function Waiting({ application }: { application: ApplicationRows[number] }) {
+/**
+ * An application that waits, to get into the group or, of a team, for one of its roles (`role`):
+ * who, from where, how many hours, what they wrote (`children`), and Accept and Reject, buttons of
+ * Manage's form.
+ */
+function Waiting({
+  application,
+  role,
+  accept,
+  reject,
+  children,
+}: {
+  application: (ApplicationRows | RoleApplicationRows)[number]
+  role?: ReactNode
+  accept: (formData: FormData) => Promise<void>
+  reject: (formData: FormData) => Promise<void>
+  children: ReactNode
+}) {
   const { user } = application
   const facts = [
     user.state && stateName(user.state),
@@ -818,8 +897,11 @@ function Waiting({ application }: { application: ApplicationRows[number] }) {
           {user.name}
         </Link>
       </p>
-      <p className="mb-3 text-[15px] text-muted">{facts.join(' · ')}</p>
-      <Written application={application} />
+      <p className="mb-3 text-[15px] text-muted">
+        {role && <>For the role {role} · </>}
+        {facts.join(' · ')}
+      </p>
+      {children}
       {(user.about || user.whyAiRisk || user.wantedWork) && (
         <div className="mb-4 border-l-4 border-line pl-3 text-[15px]">
           {user.about && (
@@ -832,18 +914,10 @@ function Waiting({ application }: { application: ApplicationRows[number] }) {
         </div>
       )}
       <div className="flex flex-wrap gap-3">
-        <button
-          formAction={acceptApplication.bind(null, application.id)}
-          className={button.ink}
-          data-testid="accept"
-        >
+        <button formAction={accept} className={button.ink} data-testid="accept">
           Accept
         </button>
-        <button
-          formAction={rejectApplication.bind(null, application.id)}
-          className={button.tool}
-          data-testid="reject"
-        >
+        <button formAction={reject} className={button.tool} data-testid="reject">
           Reject
         </button>
       </div>

@@ -254,6 +254,11 @@ export function rolePath(team: { slug: string }, roleId: string): string {
   return `/teams/${encodeURIComponent(team.slug)}/roles/${encodeURIComponent(roleId)}`
 }
 
+/** The page where a member of the team applies for the role (rule 73; since 2026-12-14). */
+export function applyForRolePath(team: { slug: string }, roleId: string): string {
+  return `${rolePath(team, roleId)}/apply`
+}
+
 /** A community's application to become a local group (P 19; Spec 15). */
 export function becomeGroupPath(team: { slug: string }): string {
   return `/teams/${encodeURIComponent(team.slug)}/become-a-group`
@@ -456,8 +461,10 @@ export function thenAfterLink(then: unknown): string | null {
 
 /**
  * The apply page of what is joined by application, below its own page (P 15.3, 17.4): a
- * project's, a team's. The vacancy's page is its application.
+ * project's, a team's. The vacancy's page is its application. `roleId`: opened from the page of
+ * that role of the team, for which the application then says it is (rule 73).
  */
-export function applyPath(group: { kind: GroupKind; slug: string }): string {
-  return group.kind === 'vacancy' ? groupPath(group) : `${groupPath(group)}/apply`
+export function applyPath(group: { kind: GroupKind; slug: string }, roleId?: string): string {
+  if (group.kind === 'vacancy') return groupPath(group)
+  return `${groupPath(group)}/apply${roleId ? `?role=${encodeURIComponent(roleId)}` : ''}`
 }

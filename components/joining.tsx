@@ -6,24 +6,32 @@ import { firstNameOf } from '@/lib/format'
 import { ConnectDiscord, DiscordConsent } from './discord'
 import { button, quietAction } from './ui'
 
-// What the page of a project and the page of a team share (components/project-view.tsx,
-// team-view.tsx): a button that does one thing to what the page is of, the quiet lines at its
-// foot, what follows a sent application, and the Discord channel its members have.
+// What the page of a project, of a team and of a team's role share (components/project-view.tsx,
+// team-view.tsx; app/teams/[slug]/roles): a button that does one thing to what the page is of,
+// the quiet lines at its foot, what follows a sent application, and the Discord channel its
+// members have.
 
 type Action = (formData: FormData) => Promise<void>
 
-/** A button that does one thing to the project or team at `slug`: a form of its own. */
+/**
+ * A button that does one thing to the project or team at `slug`, or to that team's role with the
+ * id `role`: a form of its own. `back`: a page it leads to once it is done.
+ */
 export function Act({
   action,
   slug,
+  role,
   how,
+  back,
   className = button.secondary,
   testId,
   children,
 }: {
   action: Action
   slug: string
+  role?: string
   how?: string
+  back?: string
   className?: string
   testId: string
   children: ReactNode
@@ -31,7 +39,9 @@ export function Act({
   return (
     <form action={action}>
       <input type="hidden" name="slug" value={slug} />
+      {role && <input type="hidden" name="role" value={role} />}
       {how && <input type="hidden" name="how" value={how} />}
+      {back && <input type="hidden" name="back" value={back} />}
       <button className={className} data-testid={testId}>
         {children}
       </button>
@@ -59,14 +69,19 @@ export function Foot({
 
 /**
  * What follows a sent application, until whoever reviews it (`reviewer`, else the core team)
- * has decided, or `line` in its place; and the way back, Withdraw (rule 21).
+ * has decided, or `line` in its place; and the way back, Withdraw (rule 21): `withdraw`, of an
+ * application for the team's role with the id `role` its own (rule 73).
  */
 export function Pending({
   slug,
+  role,
+  withdraw = withdrawApplication,
   reviewer,
   line,
 }: {
   slug: string
+  role?: string
+  withdraw?: Action
   reviewer?: string
   line?: string
 }) {
@@ -78,8 +93,9 @@ export function Pending({
         <summary className={quietAction}>Withdraw application</summary>
         <div className="mt-3">
           <Act
-            action={withdrawApplication}
+            action={withdraw}
             slug={slug}
+            role={role}
             className={button.danger}
             testId="withdraw-confirm"
           >

@@ -243,6 +243,7 @@ describe('the switch to v2', () => {
       'managers',
       'roles',
       'role_holders',
+      'role_applications',
     ]
     for (const table of empty) {
       expect(after[table].size, table).toBe(0)

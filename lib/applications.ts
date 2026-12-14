@@ -1,4 +1,6 @@
 import type { Answer, Application, Decision } from '@/data/memberships'
+import type { Person } from '@/data/people'
+import type { RoleApplied, RoleDecision } from '@/data/roles'
 import type { GroupKind } from '@/generated/prisma/client'
 import {
   AcceptedEmail,
@@ -13,8 +15,9 @@ import {
 import { sendEmail } from './email'
 import { env } from './env'
 import { emailName, firstNameOf } from './format'
+import { tellOfPart } from './hub'
 import { isProject } from './kinds'
-import { groupPath, managePath, START_A_GROUP_SLUG } from './links'
+import { groupPath, managePath, rolePath, START_A_GROUP_SLUG } from './links'
 import { mark } from './manage'
 import { lines, refuse } from './text'
 
@@ -44,6 +47,14 @@ export function soleQuestion(kind: GroupKind): string {
  * before 2026-11-24 "Your local community".
  */
 export const COMMUNITY_QUESTION = 'Your local circle'
+
+/**
+ * What an application for a team's role asks (rule 73), and under which words an application to
+ * a team that was begun on the page of one of its roles keeps that role's name, first among its
+ * answers.
+ */
+export const ROLE_FIT = soleQuestion('vacancy')
+export const ROLE_QUESTION = 'Role'
 
 /** A question says so itself where it may be left unanswered: "LinkedIn profile (optional)". */
 export function isOptional(question: string): boolean {
@@ -116,6 +127,42 @@ export async function notifyReviewers({ group, reviewers }: Application): Promis
       body: NewApplicationEmail({ group: name, url }),
     })
   }
+}
+
+/**
+ * Tells whoever reviews it that an application for a role of their team came in (rule 73), as
+ * `notifyReviewers` does: the email leads to the team's Manage.
+ */
+export async function notifyRoleReviewers({ role, group, reviewers }: RoleApplied): Promise<void> {
+  const url = `${env.BETTER_AUTH_URL}${managePath(group)}#applications`
+  const named = { group: emailName(group.name), role: emailName(role) }
+  for (const to of reviewers) {
+    await send('new-application', {
+      to,
+      subject: newApplicationSubject(named.group, named.role),
+      body: NewApplicationEmail({ ...named, url }),
+    })
+  }
+}
+
+/**
+ * Tells whoever applied for a role what `decider` decided (rule 73): accepted, as whoever is given
+ * a role is told (`tellOfPart`); rejected, that they can apply again.
+ */
+export async function notifyRoleApplicant(
+  { accepted, role, group, applicant }: RoleDecision,
+  decider: Person,
+): Promise<void> {
+  if (accepted) {
+    const part = { kind: 'role', role: role.name } as const
+    return tellOfPart(applicant, group, part, rolePath(group, role.id), decider)
+  }
+  const named = { group: emailName(group.name), role: emailName(role.name) }
+  await send('rejection', {
+    to: applicant.email,
+    subject: rejectedSubject(named.group, named.role),
+    body: RejectedEmail({ ...named, url: env.BETTER_AUTH_URL, vacancy: false }),
+  })
 }
 
 /**

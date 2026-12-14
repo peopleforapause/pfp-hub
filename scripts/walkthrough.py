@@ -145,6 +145,7 @@ PAGES = {
         "/teams/comms/roles/comms-press-officer",
         "/teams/comms/roles/comms-designer",
         "/teams/comms/apply",
+        "/teams/comms/apply?role=comms-designer",
         "/teams/madison",
         "/teams/lead",
         "/announcements/3",
@@ -207,6 +208,8 @@ PAGES = {
         "/teams/asheville/become-a-group",
         "/teams/comms",
         "/teams/comms/roles/comms-newsletter-editor",
+        "/teams/comms/roles/comms-designer",
+        "/teams/comms/roles/comms-social-media-manager",
         "/teams/community-engagement",
         "/announcements/2",
         "/announcements/3",
@@ -1581,6 +1584,10 @@ def announcements_checks(w, state, path):
         expect(w.tid("delete")).to_have_count(0)
 
 
+# What a role's page has somebody do with it (rule 73; since 2026-12-14): one of these at most.
+ROLE_ACTS = {"claim-role", "apply-for-role", "withdraw", "give-role-back", "apply", "join"}
+
+
 def teams_checks(w, state, path):
     """Teams and its pages (P 17 to 19; Spec 14.8, 15, 21.2), as the seed's people meet them."""
     if path == "/" and state not in OUTSIDE:
@@ -1719,16 +1726,39 @@ def teams_checks(w, state, path):
             ["About the role", "Reports to", "Accountabilities and objectives", "Resources and people to know"]
         )
         expect(w.tid("edit")).to_have_count(0)
+        for act in ROLE_ACTS:
+            expect(w.tid(act)).to_have_count(0)
     if state == "accepted" and path == "/teams/comms/roles/comms-designer":
-        # One that nobody holds.
+        # One that nobody holds. Rule 73 (since 2026-12-14): whoever is not in its team gets into the team first, by the
+        # way its page offers, whose application says which role it is for.
         expect(w.tid("holders")).to_have_text("Open")
         expect(w.tid("holders").locator("a")).to_have_count(0)
+        expect(w.tid("apply")).to_have_text("Apply to join the team")
+        expect(w.tid("apply")).to_have_attribute("href", "/teams/comms/apply?role=comms-designer")
+        for act in ROLE_ACTS - {"apply"}:
+            expect(w.tid(act)).to_have_count(0)
     if state == "active" and path == "/teams/comms/roles/comms-newsletter-editor":
-        # One that several hold, by name, and shown as open all the same; a holder has no more on its page than anyone: a
-        # role gives no rights.
+        # One that several hold, by name, and shown as open all the same. Whoever holds it reads so beside its name, and
+        # gives it back at the foot (rule 73); it gives no rights.
         expect(w.tid("holders").locator("a")).to_have_text(["Diane Kowalski", "Laura Whitfield"])
         expect(w.tid("holders")).to_have_text("Diane Kowalski, Laura Whitfield · Open")
         expect(w.tid("edit")).to_have_count(0)
+        expect(w.tid("page-head")).to_contain_text("Your role")
+        expect(w.tid("give-role-back").locator("summary")).to_have_text("Give this role back")
+        for act in ROLE_ACTS - {"give-role-back"}:
+            expect(w.tid(act)).to_have_count(0)
+    if state == "active" and path == "/teams/comms/roles/comms-designer":
+        # Rule 73: a member of the team, on trial too, claims one that is open.
+        expect(w.tid("claim-role")).to_have_text("Claim this role")
+        for act in ROLE_ACTS - {"claim-role"}:
+            expect(w.tid(act)).to_have_count(0)
+    if state == "active" and path == "/teams/comms/roles/comms-social-media-manager":
+        # Or has applied for one that is by application, which its facts say: who decides, and Withdraw.
+        expect(w.tid("holders")).to_have_text("Open, by application")
+        expect(w.tid("page-head")).to_contain_text("Application sent")
+        expect(w.tid("pending")).to_contain_text("Diane usually reviews")
+        for act in ROLE_ACTS - {"withdraw"}:
+            expect(w.tid(act)).to_have_count(0)
     if path == "/teams/madison":
         # Rules 40 and 53: whoever is outside the hub (Gloria, invited) shows to the group's own people and to
         # whoever manages it alone, and so does the role she holds: to anyone else it stands nowhere, not among the
@@ -1756,6 +1786,11 @@ def teams_checks(w, state, path):
         # P 17.4: a team's application asks one question.
         expect(w.tid("application-text")).to_be_visible()
         expect(w.tid("commit")).to_have_count(0)
+        expect(w.tid("for-role")).to_have_count(0)
+    if state == "accepted" and path == "/teams/comms/apply?role=comms-designer":
+        # The same, begun on the page of one of its roles, which it takes along (rule 73).
+        expect(w.tid("application-text")).to_be_visible()
+        expect(w.tid("for-role")).to_have_text("For the role “Designer”")
     if path == "/teams/lead" and state == "accepted":
         # Spec 13.4: the application that was "Start a local group", titled with the name its Manage sets.
         expect(w.tid("page-head")).to_contain_text("Lead a local group")
@@ -1879,8 +1914,9 @@ def teams_checks(w, state, path):
 def manage_checks(w, state, path):
     """Manage and the admins' screens (Spec 14.1, 15, 18, 19), as the seed's lead, creator and admin meet them."""
     if state == "admin" and path == "/":
-        # Spec 19: the count of all that waits: eight applications, and one request of each of the four kinds.
-        expect(w.tid("applications-link").get_by_test_id("waiting")).to_have_text("12")
+        # Spec 19: the count of all that waits: nine applications, one of them for a team's role (rule 73), and one
+        # request of each of the four kinds.
+        expect(w.tid("applications-link").get_by_test_id("waiting")).to_have_text("13")
         # Rule 18: the count of the feedback that is open.
         expect(w.tid("feedback-link").get_by_test_id("waiting")).to_have_text("5")
         # Since 2026-12-04: every announcement, and "Advanced" (until then "Add to the hub").
@@ -2159,7 +2195,7 @@ def manage_checks(w, state, path):
         # Its roles among it (rule 53).
         w.tid("remove").locator("summary").click()
         expect(w.tid("remove-what")).to_have_text(
-            "Comms team, with 3 members, 1 application, 5 roles, and 4 projects: “Blog posts”, “Media outreach”,"
+            "Comms team, with 3 members, 2 applications, 5 roles, and 4 projects: “Blog posts”, “Media outreach”,"
             " “Newsletter”, “Social media”. It can’t be undone."
         )
         # Manage in the order of its page (since 2026-12-11, Simon): what everyone reads, its events, what members get,
@@ -2174,12 +2210,19 @@ def manage_checks(w, state, path):
             "manage-roles",
             "manage-members",
         ], order
+        # Below the application to get into the team, the one for a role of it, with the role (rule 73).
+        waiting = w.tid("applications").get_by_test_id("application")
+        expect(waiting).to_have_text([re.compile("^Priya Raman"), re.compile("^Laura Whitfield")])
+        expect(waiting.nth(0).get_by_test_id("for-role")).to_have_count(0)
+        expect(waiting.nth(1).get_by_test_id("for-role")).to_have_text("Social media manager")
+        expect(waiting.nth(1)).to_contain_text("For the role Social media manager · North Carolina")
+        expect(waiting.nth(1).get_by_test_id("application-text")).to_contain_text("I run our school’s accounts")
         roles = w.tid("manage-roles").get_by_test_id("manage-role")
         expect(roles.get_by_test_id("open-role")).to_have_text(
             ["Designer", "Newsletter editor", "Press officer", "Social media manager", "Video editor"]
         )
         expect(roles.get_by_test_id("role-facts")).to_have_text(
-            ["Open", "Diane Kowalski, Laura Whitfield · Open", "Caleb Pike", "Open", "Caleb Pike"]
+            ["Open", "Diane Kowalski, Laura Whitfield · Open", "Caleb Pike", "Open, by application", "Caleb Pike"]
         )
         expect(w.tid("add-role")).to_have_text("Add a role")
     if state == "admin" and path == "/manage/comms/role":
@@ -2191,7 +2234,10 @@ def manage_checks(w, state, path):
             "## About the role\n\n\n## Reports to\n\n\n## Accountabilities and objectives\n\n\n"
             "## Resources and people to know"
         )
-        expect(w.tid("role-form").locator("legend")).to_have_text("Held by")
+        # How the team's members get it (rule 73): a new one they claim.
+        expect(w.tid("role-form").locator("legend")).to_have_text(["How people get it", "Held by"])
+        expect(w.tid("role-get").locator("label")).to_have_text(["Team members can claim it", "By application"])
+        expect(w.tid("role-get").get_by_label("Team members can claim it")).to_be_checked()
         expect(w.tid("role-holders").locator("label")).to_have_text(
             ["Diane Kowalski · lead", "Caleb Pike", "Laura Whitfield · trial team member"]
         )
@@ -5170,6 +5216,53 @@ def teams(browser, width, options, shots, errors, emails):
     new.tid("application-text").fill("I write for a living, and I’d like to edit.")
     new.tid("send-application").click()
     expect(new.tid("pending")).to_contain_text("Diane usually reviews")
+    # Begun on the page of one of its roles, it says which (rule 73; since 2026-12-14), and the team's lead reads it first.
+    new.tid("withdraw").locator("summary").click()
+    new.tid("withdraw-confirm").click()
+    new.tid("open-roles").get_by_role("link", name="Designer").click()
+    new.tid("apply").click()
+    expect(new.page).to_have_url(URL + "/teams/comms/apply?role=comms-designer")
+    new.tid("application-text").fill("I lay out our parish bulletin.")
+    new.tid("send-application").click()
+    expect(new.page).to_have_url(URL + "/teams/comms")
+    new.goto("/teams/comms/roles/comms-designer")
+    expect(new.tid("page-head")).to_contain_text("Application sent")
+    expect(new.tid("apply")).to_have_count(0)
+    new.shot("teams-role-of-a-team-applied-to")
+    admin = walk("admin")
+    admin.goto("/manage/comms")
+    carmens = admin.tid("application").filter(has_text="Carmen Ortiz")
+    expect(carmens.get_by_test_id("application-answer")).to_have_text("RoleDesigner")
+    expect(carmens.get_by_test_id("application-text")).to_have_text("I lay out our parish bulletin.")
+    # Of a team that anybody joins, a role's page joins it with one click and stands there again, to claim the role.
+    # Whoever leaves the team has none of its roles any more.
+    admin.goto("/manage/madison/role")
+    admin.page.locator("input[name=name]").fill("Greeter")
+    admin.tid("save-role").click()
+    expect(admin.tid("manage-role")).to_have_count(3)
+    new.goto("/teams/madison")
+    new.tid("open-roles").get_by_role("link", name="Greeter").click()
+    expect(new.tid("holders")).to_have_text("Open")
+    greeter = new.page.url
+    expect(new.tid("join")).to_have_text("Join the team")
+    new.shot("teams-role-of-a-group-to-join")
+    new.tid("join").click()
+    expect(new.tid("claim-role")).to_be_visible()
+    expect(new.page).to_have_url(greeter)
+    new.tid("claim-role").click()
+    expect(new.tid("holders")).to_have_text("Carmen Ortiz")
+    new.tid("back").click()
+    expect(new.tid("open-roles")).to_have_count(0)
+    new.tid("leave").locator("summary").click()
+    new.tid("leave-confirm").click()
+    expect(new.tid("join")).to_be_visible()
+    admin.goto(greeter.removeprefix(URL))
+    expect(admin.tid("holders")).to_have_text("Open")
+    admin.tid("edit").click()
+    admin.tid("remove").locator("summary").click()
+    admin.tid("remove-confirm").click()
+    expect(admin.tid("manage-role")).to_have_count(2)
+    admin.close()
     # Applying to lead a local group, naming the local circle she is in (Spec 15): sent, the page says so in the
     # form's place; Withdraw brings the form back.
     new.goto("/teams")
@@ -5189,6 +5282,50 @@ def teams(browser, width, options, shots, errors, emails):
     new.tid("withdraw-confirm").click()
     expect(new.tid("apply-form")).to_be_visible()
     new.close()
+
+    # A team's member and its roles (rule 73; since 2026-12-14): one claimed with one click, which is theirs from then
+    # on and open no more, and which the team's channel says; given back, it is open again.
+    claims = walk("active")
+    claims.goto("/teams/comms")
+    claims.tid("open-roles").get_by_role("link", name="Designer").click()
+    claims.tid("claim-role").click()
+    expect(claims.tid("page-head")).to_contain_text("Your role")
+    expect(claims.page).to_have_url(URL + "/teams/comms/roles/comms-designer")
+    expect(claims.tid("holders")).to_have_text("Laura Whitfield")
+    claims.shot("teams-role-claimed")
+    claims.tid("back").click()
+    expect(claims.tid("open-roles").locator("h3")).to_have_text(["Newsletter editor", "Social media manager"])
+    expect(claims.tid("members").locator("li").filter(has_text="Laura Whitfield")).to_contain_text(
+        "Designer, Newsletter editor"
+    )
+    claims.goto(CHANNELS["comms"])
+    expect(claims.tid("hub-role_claimed").last).to_contain_text("Laura Whitfield claimed the role Designer.")
+    claims.shot("teams-role-claimed-in-channel")
+    claims.goto("/teams/comms/roles/comms-designer")
+    claims.tid("give-role-back").locator("summary").click()
+    claims.shot("teams-role-give-back")
+    claims.tid("give-role-back-confirm").click()
+    expect(claims.tid("claim-role")).to_be_visible()
+    expect(claims.tid("holders")).to_have_text("Open")
+    claims.goto(CHANNELS["comms"])
+    expect(claims.tid("hub-role_given_back").last).to_contain_text("Laura Whitfield gave the role Designer back.")
+    # One that is by application: hers withdrawn, and sent again.
+    claims.goto("/teams/comms/roles/comms-social-media-manager")
+    claims.tid("withdraw").locator("summary").click()
+    claims.tid("withdraw-confirm").click()
+    claims.tid("apply-for-role").click()
+    expect(claims.page).to_have_url(URL + "/teams/comms/roles/comms-social-media-manager/apply")
+    expect(claims.tid("back")).to_have_text("Social media manager")
+    expect(claims.tid("page-head").locator("h1")).to_have_text("Apply for this role")
+    claims.shot("teams-role-apply")
+    claims.tid("application-text").fill("I run our school’s accounts and answer every parent who writes.")
+    claims.tid("send-application").click()
+    expect(claims.page).to_have_url(URL + "/teams/comms/roles/comms-social-media-manager")
+    expect(claims.tid("pending")).to_contain_text("Diane usually reviews")
+    # Sent, its form opens no more.
+    claims.goto("/teams/comms/roles/comms-social-media-manager/apply")
+    expect(claims.page).to_have_url(URL + "/teams/comms/roles/comms-social-media-manager")
+    claims.close()
 
     # A local group is joined with one click too, as a local circle is: a team member at once, with no
     # application for its lead to decide (since 2026-11-28; a trial team member comes from a national team's
@@ -5528,6 +5665,42 @@ def manage(browser, width, options, shots, errors, emails):
     expect(lead.tid("open-roles").locator("h3")).to_have_text(["Welcome call host"])
     expect(lead.tid("members").locator("li").get_by_test_id("role")).to_have_count(0)
     lead.shot("team-open-role")
+    # By application (rule 73; since 2026-12-14): set in its form; a member applies, and their application stands in
+    # Manage with the role, where the lead accepts it: they hold the role, and it waits no more.
+    lead.goto(role_page.removeprefix(URL))
+    expect(lead.tid("claim-role")).to_be_visible()
+    lead.tid("edit").click()
+    lead.tid("role-get").get_by_text("By application").click()
+    lead.tid("save-role").click()
+    expect(lead.page).to_have_url(role_page)
+    # Whoever manages the team claims it all the same, and reads there that others apply for it.
+    expect(lead.tid("claim-role")).to_be_visible()
+    expect(lead.tid("holders")).to_have_text("Open, by application")
+    applies = Walk(browser, width, options, shots, errors)
+    applies.sign_in(emails["active"])
+    applies.goto(role_page.removeprefix(URL))
+    applies.tid("apply-for-role").click()
+    applies.tid("application-text").fill("I could host every other week.")
+    applies.tid("send-application").click()
+    expect(applies.page).to_have_url(role_page)
+    expect(applies.tid("pending")).to_contain_text("Alicia usually reviews")
+    lead.goto("/teams/community-engagement")
+    lead.tid("manage").click()
+    asked = lead.tid("application").filter(has_text="Laura Whitfield")
+    expect(asked.get_by_test_id("for-role")).to_have_text("Welcome call host")
+    expect(asked.get_by_test_id("application-text")).to_have_text("I could host every other week.")
+    lead.shot("manage-role-application")
+    asked.get_by_test_id("accept").click()
+    expect(lead.page).to_have_url(URL + "/manage/community-engagement#applications")
+    expect(asked).to_have_count(0)
+    expect(lead.tid("role-facts")).to_have_text(["Laura Whitfield · Open, by application"])
+    applies.goto(role_page.removeprefix(URL))
+    expect(applies.tid("page-head")).to_contain_text("Your role")
+    applies.tid("give-role-back").locator("summary").click()
+    applies.tid("give-role-back-confirm").click()
+    expect(applies.tid("apply-for-role")).to_be_visible()
+    applies.close()
+    lead.goto("/teams/community-engagement")
     # Remove, in its form: back to Manage's roles, and the role is gone.
     lead.tid("open-roles").locator("h3 a").click()
     lead.tid("edit").click()

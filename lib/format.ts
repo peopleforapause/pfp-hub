@@ -326,6 +326,15 @@ export function openLabel(waiting: number): string {
   return accepts ? `Anyone can join (accepts ${accepts})` : 'Anyone can join'
 }
 
+/**
+ * That a team's role is open (rule 53), as its page and Manage's list say it, and where the
+ * team's members apply for it rather than claim it (rule 73), that: whoever manages the team
+ * claims it either way, and reads there how it is set.
+ */
+export function openRoleLabel(role: { byApplication: boolean }): string {
+  return role.byApplication ? 'Open, by application' : 'Open'
+}
+
 // Each count that is not 0, with its noun, made plural where it is more than one, and what
 // follows the noun: "3 members", "1 task that somebody has".
 function counted(counts: [number, string, string?][]): string[] {

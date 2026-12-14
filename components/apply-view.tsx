@@ -1,5 +1,6 @@
 import { sendApplication } from '@/app/projects/actions'
 import type { Person } from '@/data/people'
+import type { RoleName } from '@/data/teams'
 import type { GroupKind } from '@/generated/prisma/client'
 import {
   answerField,
@@ -16,7 +17,7 @@ import { FormActions, FormCard, TextArea } from './form'
 import { HubFrame } from './hub-frame'
 import { Markdown } from './markdown'
 import { Crumb } from './crumb'
-import { button, PageHead, PrivacyLink } from './ui'
+import { button, MetaItem, MetaList, PageHead, PrivacyLink } from './ui'
 
 type Applied = {
   kind: GroupKind
@@ -39,23 +40,34 @@ export function applicationTexts(group: Pick<Applied, 'kind' | 'questions'>) {
 }
 
 /**
- * The apply page of what is joined by application (a project, a national team): what whoever
+ * The apply page of what is joined by application (a project, a national team): the role of the
+ * team it is for, where it was opened from that role's page (`role`; rule 73), what whoever
  * reviews expects, and its form, as it was sent where it came back (`kept`). Its page has
  * checked that the person may apply.
  */
 export function ApplyView({
   person,
   group,
+  role = null,
   kept,
 }: {
   person: Person
   group: Applied
+  role?: RoleName | null
   kept: Kept | null
 }) {
   return (
     <HubFrame person={person} tab={isProject(group.kind) ? 'projects' : 'teams'}>
       <Crumb href={groupPath(group)}>{group.name}</Crumb>
-      <PageHead title="Apply to join" />
+      <PageHead title="Apply to join">
+        {role && (
+          <MetaList>
+            <MetaItem icon="user">
+              <span data-testid="for-role">For the role “{role.name}”</span>
+            </MetaItem>
+          </MetaList>
+        )}
+      </PageHead>
       {group.expectations && (
         <section className="mb-7" data-testid="expectations">
           <h2 className="mb-3 text-2xl leading-[1.2] font-extrabold tracking-[-0.02em]">
@@ -66,7 +78,7 @@ export function ApplyView({
           </div>
         </section>
       )}
-      <ApplyForm group={group} kept={kept} />
+      <ApplyForm group={group} roleId={role?.id} kept={kept} />
     </HubFrame>
   )
 }
@@ -75,15 +87,18 @@ export function ApplyView({
  * The form of an application (a project's, a team's, the vacancy's): the questions that were
  * set for it or, where there are none, one text, and for a project the commitment ticked. The
  * application to lead a local group also asks, optionally, which of `communities`, the local
- * communities the applicant is in, it is for (Spec 15). One that came back unsaved shows as
+ * communities the applicant is in, it is for (Spec 15); one to a team takes along the role it is
+ * for (`roleId`). One that came back unsaved shows as
  * it was sent (`kept`), but for the answer to a question that is asked no more.
  */
 export function ApplyForm({
   group,
+  roleId,
   kept,
   communities = [],
 }: {
   group: Pick<Applied, 'kind' | 'slug' | 'questions' | 'commitment'>
+  roleId?: string
   kept: Kept | null
   communities?: { id: string; name: string }[]
 }) {
@@ -91,6 +106,7 @@ export function ApplyForm({
   return (
     <FormCard action={sendApplication} kept={kept} testId="apply-form">
       <input type="hidden" name="slug" value={group.slug} />
+      {roleId && <input type="hidden" name="role" value={roleId} />}
       {questions.map((question) => (
         <TextArea
           key={question}
@@ -151,16 +167,24 @@ export function ApplyForm({
             : 'I can commit to what is expected'}
         </label>
       )}
-      {/* Questions make a long form: its red button comes when the page's blue title is out
-          of sight, so a blue rule stands above it (Spec 27). */}
-      <div className={questions.length > 0 ? 'border-t-[6px] border-blue pt-5' : undefined}>
-        <FormActions>
-          <button className={button.primary} data-testid="send-application">
-            Send application
-          </button>
-          <PrivacyLink />
-        </FormActions>
-      </div>
+      <SendApplication />
     </FormCard>
+  )
+}
+
+/**
+ * The foot of an application's form, for a team's role too: "Send application", below a blue rule,
+ * without which its red tips a phone's screenful (`CLAUDE.md`, rule 5).
+ */
+export function SendApplication() {
+  return (
+    <div className="border-t-[6px] border-blue pt-5">
+      <FormActions>
+        <button className={button.primary} data-testid="send-application">
+          Send application
+        </button>
+        <PrivacyLink />
+      </FormActions>
+    </div>
   )
 }

@@ -7,7 +7,7 @@ import { communityName } from '@/lib/teams'
 import { nameTooLong } from '@/lib/text'
 import { milesBetween, nearestZip, personMiles, placeOf } from '@/lib/zip'
 import { CARRIES } from './discord'
-import { countWaiting, HOLDS, roleOrder } from './groups'
+import { countWaiting, HOLDS, isOpenRole, roleOrder } from './groups'
 import { createAtFreeAddress, startCircleProjects } from './manage'
 import { eventOf, nextEvent, nextEventOf, shownEvents, type GroupEvent } from './events'
 import type { Person } from './people'
@@ -18,8 +18,9 @@ import { canManage, editsAsMember, IN_HUB, inHub, MANAGED, visibleTo, writesTo }
 // Teams (the project ",create hub v2", Spec 12, 14 and 15; P 17 to 19; rules 39 to 43 of
 // data/rules.ts): what the tab Teams lists, a team's page, with its roles (rule 53), a role's
 // page, creating a local community, and a community's application to become a local group.
-// Joining, applying and leaving are data/memberships.ts, a team's projects data/projects.ts
-// (`listTeamProjects`), and what Manage changes, a team's roles among it, data/manage.ts.
+// Joining, applying and leaving are data/memberships.ts, what its members do with its roles
+// data/roles.ts, a team's projects data/projects.ts (`listTeamProjects`), and what Manage
+// changes, a team's roles among it, data/manage.ts.
 
 const ONLY_TEAMS = { kind: { in: [...TEAMS] } } satisfies Prisma.GroupWhereInput
 
@@ -266,15 +267,13 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     expectations,
     questions,
     members,
-    openRoles: roles
-      .filter(({ holders, several }) => several || holders.length === 0)
-      .map(({ id, name }) => ({
-        id,
-        name,
-        holders: members
-          .filter((member) => member.roles.some((role) => role.id === id))
-          .map((member) => member.name),
-      })),
+    openRoles: roles.filter(isOpenRole).map(({ id, name }) => ({
+      id,
+      name,
+      holders: members
+        .filter((member) => member.roles.some((role) => role.id === id))
+        .map((member) => member.name),
+    })),
     resources: inside || manages ? resources : null,
     events: row.events.map(eventOf),
     discord: inside && carries ? { channelId: discordChannelId } : null,
@@ -357,20 +356,29 @@ export async function listNearby(person: Person, slug: string): Promise<NearbyPe
 export type RolePage = RoleName & {
   /** What it is, whom it reports to, and all else of it: markdown. */
   description: string
-  team: Pick<TeamCard, 'kind' | 'name' | 'slug'>
+  team: TeamCard
   /** Who holds it, by name: of its holders, those who show on the team's page (rule 40). */
   holders: { id: string; name: string }[]
   /** It is open: nobody holds it, or it is open to more people (`several`). */
   open: boolean
+  /** Its team's members apply for it, where they would else claim it (rule 73). */
+  byApplication: boolean
+  /**
+   * What the person does here (rule 73). A member of the team: they hold it (`held`), and may
+   * give it back; of an open one, they claim it or apply for it; or their application waits
+   * (`waiting`). Anybody else, of an open one: they get into the team (`team`), by its own way in
+   * (`TeamCard.way`), where it has one for them. Null: nothing.
+   */
+  way: 'held' | 'claim' | 'apply' | 'waiting' | 'team' | null
   /** Whether the person manages its team, and so changes it (Edit). */
   canManage: boolean
 }
 
 /**
- * Rule 53: a role's page, for whoever reads its team's page (rule 40): its name, its text and
- * who holds it, of whom those outside the hub show to the team's own people alone, as among its
- * members. Null for anything else: a role of another team than the one at `slug`, and a hidden
- * team's but to whoever manages it.
+ * Rules 53 and 73: a role's page, for whoever reads its team's page (rule 40): its name, its
+ * text, what the person does with it, and who holds it, of whom those outside the hub show to
+ * the team's own people alone, as among its members. Null for anything else: a role of another
+ * team than the one at `slug`, and a hidden team's but to whoever manages it.
  */
 export async function getRole(
   person: Person,
@@ -385,6 +393,8 @@ export async function getRole(
       name: true,
       description: true,
       several: true,
+      byApplication: true,
+      applications: { where: { userId: person.id }, select: { id: true } },
       group: { select: cardFields(person) },
       holders: {
         where: HOLDS,
@@ -395,20 +405,29 @@ export async function getRole(
     },
   })
   if (!role) return null
-  const { group, holders, several, ...page } = role
+  const { id, name, description, group } = role
   const manages = canManage(person, group)
   const own = manages || isIn(accessOf(person, group))
   const named = await namesFor(person)
+  const holders = role.holders.map(({ membership }) => membership.user)
+  const open = isOpenRole(role)
+  const way = (): RolePage['way'] => {
+    if (group.memberships.at(0)?.status !== 'member') return open ? 'team' : null
+    if (holders.some((holder) => holder.id === person.id)) return 'held'
+    // Whoever manages the team could give it to themselves: they claim it either way.
+    if (open && (manages || !role.byApplication)) return 'claim'
+    return role.applications.length > 0 ? 'waiting' : open ? 'apply' : null
+  }
   return {
-    ...page,
-    // Of the kinds of a team alone, which the query asked for.
-    team: { kind: group.kind as TeamKind, name: group.name, slug: group.slug },
+    ...{ id, name, description },
+    team: cardOf(person, group, new Map()),
     holders: holders
-      .map(({ membership }) => membership.user)
       .filter((user) => own || inHub(user))
       .map((user) => ({ id: user.id, name: named(user) }))
       .sort(byName),
-    open: several || holders.length === 0,
+    open,
+    byApplication: role.byApplication,
+    way: way(),
     canManage: manages,
   }
 }

@@ -17,6 +17,7 @@ import {
 import type { Person } from '@/data/people'
 import { prisma } from '@/data/prisma'
 import { takeTask } from '@/data/projects'
+import { claimRole, giveRoleBack } from '@/data/roles'
 import { createGroup, createMembership, createPerson, secondsAgo } from '@/test/factories'
 import { dayAfter, lastMorning, momentIn } from './days'
 import { EmailError, setEmailTransport, type OutgoingEmail } from './email'
@@ -705,6 +706,24 @@ describe('what reaches a group’s lead (the vault’s item "map the hub’s tri
     expect(words(to(creator)[0])).toContain(
       'Laura Lead gave Book a room to Mia M. Mia M. claimed Bring snacks. Mia M. left.',
     )
+  })
+})
+
+describe('what reaches a team’s lead of its roles (rule 73; since 2026-12-14)', () => {
+  it('emails them in the morning that a member claimed one, and gave one back', async () => {
+    const role = { groupId: team.id, name: 'Press officer' }
+    const { id } = await prisma.role.create({ data: role })
+    expect(await claimRole(member, id)).not.toBeNull()
+    await runMessaging(later(60))
+    expect(to(lead)).toEqual([])
+    await runMessaging(later(60 * 26))
+    expect(to(lead)).toHaveLength(1)
+    expect(words(to(lead)[0])).toContain('Mia Member claimed the role Press officer.')
+    // Its other members hear of it in the channel alone.
+    expect(to(other)).toEqual([])
+    expect(await giveRoleBack(member, id)).not.toBeNull()
+    await runMessaging(later(60 * 50))
+    expect(words(to(lead)[1])).toContain('Mia Member gave the role Press officer back.')
   })
 })
 

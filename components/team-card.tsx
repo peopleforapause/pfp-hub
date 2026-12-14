@@ -3,7 +3,7 @@ import { join, joinAsAdmin } from '@/app/projects/actions'
 import type { TeamCard as Team } from '@/data/teams'
 import { membersLabel, milesLabel } from '@/lib/format'
 import { isLocal, TEAM_KINDS, TEAM_ACCESS, type TeamAccess } from '@/lib/kinds'
-import { applyPath, groupPath } from '@/lib/links'
+import { applyPath, groupPath, rolePath } from '@/lib/links'
 import { lineOf } from '@/lib/markdown'
 import { NextEvent } from './group-cards'
 import { Act } from './joining'
@@ -37,14 +37,25 @@ export function AccessBadge({
 /**
  * The way into a team for whoever has no part in it (P 17; `team.way`): a local circle
  * and a local group are joined with one click; a national team by application, which "Apply to
- * join" opens; an admin joins one at once (rule 17).
+ * join" opens; an admin joins one at once (rule 17). On the page of one of its roles (`roleId`;
+ * rule 73) the button says that it is the team one joins, the application which role it is for,
+ * and Join leads back to the role.
  */
-export function JoinTeam({ team, className = button.primary }: { team: Team; className?: string }) {
+export function JoinTeam({
+  team,
+  className = button.primary,
+  roleId,
+}: {
+  team: Team
+  className?: string
+  roleId?: string
+}) {
   const wide = `${className} min-w-[150px]`
+  const what = roleId ? ' the team' : ''
   if (team.way === 'apply') {
     return (
-      <Link href={applyPath(team)} className={wide} data-testid="apply">
-        Apply to join
+      <Link href={applyPath(team, roleId)} className={wide} data-testid="apply">
+        {`Apply to join${what}`}
       </Link>
     )
   }
@@ -53,10 +64,11 @@ export function JoinTeam({ team, className = button.primary }: { team: Team; cla
     <Act
       action={team.way === 'admin' ? joinAsAdmin : join}
       slug={team.slug}
+      back={roleId && rolePath(team, roleId)}
       className={wide}
       testId="join"
     >
-      Join
+      {`Join${what}`}
     </Act>
   )
 }

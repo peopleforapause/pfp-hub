@@ -38,7 +38,7 @@ import {
 // roles are taken away before. A project nobody joins has no
 // memberships: whom it enrolls is in it (rule 7); an accepted vacancy makes nobody a member of
 // anything and has no channel. With a membership end the person's open tasks, and with a
-// team's the roles they hold in it (rule 53) and what they are in of the team's projects (rule
+// team's the roles they hold in it or applied for (rules 53, 73) and what they are in of the team's projects (rule
 // 38: `ending`). Whoever is accepted into
 // a team from an application is a trial team member (rule 41: `trial`, set in `decide` alone);
 // every other way in makes a team member.
@@ -67,7 +67,7 @@ async function standing(person: Person, groupId: string) {
  * it: their place on each of their tasks there that is not done (rule 36), a project's manager
  * is one no more (rule 29; a membership that is deleted takes it with it, one that waits again
  * by this), and so are a team's roles theirs no more (rule 53: the role stays, open if nobody
- * else holds it), and with a team's membership go their memberships and applications in the
+ * else holds it), nor do they wait for one (73), and with a team's membership go their memberships and applications in the
  * team's projects, which only its members are in (32), with their places on tasks there.
  */
 export function ending(tx: Prisma.TransactionClient, userId: string, groupId: string) {
@@ -76,6 +76,7 @@ export function ending(tx: Prisma.TransactionClient, userId: string, groupId: st
     tx.taskPerson.deleteMany({ where: { userId, task: { done: false, group: here } } }),
     tx.manager.deleteMany({ where: { userId, groupId } }),
     tx.roleHolder.deleteMany({ where: { userId, groupId } }),
+    tx.roleApplication.deleteMany({ where: { userId, groupId } }),
     tx.membership.deleteMany({ where: { userId, group: { teamId: groupId } } }),
   ])
 }
@@ -360,6 +361,18 @@ export async function setManager(
   }
 }
 
+/** Rule 4: what whoever reviews an application reads of the applicant. */
+export const APPLICANT = {
+  id: true,
+  name: true,
+  zip: true,
+  state: true,
+  hours: true,
+  about: true,
+  whyAiRisk: true,
+  wantedWork: true,
+} satisfies Prisma.UserSelect
+
 /**
  * Rule 4: every membership of a group, oldest first: pending applications, members, the
  * rejected, each with what a lead reviews (Spec 17, 18). Null unless the person manages it.
@@ -379,18 +392,7 @@ export async function listApplications(person: Person, groupId: string) {
         createdAt: true,
         decidedAt: true,
         decidedBy: { select: { id: true, name: true } },
-        user: {
-          select: {
-            id: true,
-            name: true,
-            zip: true,
-            state: true,
-            hours: true,
-            about: true,
-            whyAiRisk: true,
-            wantedWork: true,
-          },
-        },
+        user: { select: APPLICANT },
       },
     }),
     namesFor(person),
@@ -404,21 +406,35 @@ export async function listApplications(person: Person, groupId: string) {
 }
 
 /**
- * Rule 5: every application that waits, in the whole hub, oldest first, each with the group
- * whose Manage decides it: the admins' one list of them (Spec 18). Null for anybody else.
+ * Rules 5 and 73: every application that waits, in the whole hub, oldest first, each with the
+ * group whose Manage decides it, and one for a team's role with the role's name (`role`): the
+ * admins' one list of them (Spec 18). Null for anybody else.
  */
 export async function listWaiting(person: Person) {
   if (!isAdmin(person)) return null
-  return prisma.membership.findMany({
-    where: { status: 'pending' },
-    orderBy: { createdAt: 'asc' },
-    select: {
-      id: true,
-      createdAt: true,
-      user: { select: { id: true, name: true, state: true } },
-      group: { select: { id: true, kind: true, name: true, slug: true } },
-    },
-  })
+  const user = { select: { id: true, name: true, state: true } }
+  const group = { select: { id: true, kind: true, name: true, slug: true } }
+  const [toGroups, forRoles] = await Promise.all([
+    prisma.membership.findMany({
+      where: { status: 'pending' },
+      select: { id: true, createdAt: true, user, group },
+    }),
+    prisma.roleApplication.findMany({
+      select: {
+        id: true,
+        createdAt: true,
+        membership: { select: { user, group } },
+        role: { select: { name: true } },
+      },
+    }),
+  ])
+  return [
+    ...toGroups.map((application) => ({ ...application, role: null })),
+    ...forRoles.map(({ id, createdAt, membership, role }) => ({
+      ...{ id, createdAt, ...membership },
+      role: role.name,
+    })),
+  ].sort((one, other) => Number(one.createdAt) - Number(other.createdAt))
 }
 
 /**

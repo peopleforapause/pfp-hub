@@ -650,6 +650,17 @@ describe('readRole (rule 53; since 2026-11-29)', () => {
     })
   })
 
+  it('reads how the team’s members get it (rule 73), and leaves it as it is where the form did not ask', () => {
+    const name = 'Press officer'
+    expect(readRole(form({ name, get: 'application' }))?.byApplication).toBe(true)
+    expect(readRole(form({ name, get: 'claim' }))?.byApplication).toBe(false)
+    expect(readRole(form({ name }))?.byApplication).toBeUndefined()
+    const sent = form({ name, get: 'claim', 'was.byApplication': mark(true) })
+    expect(changed(readRole(sent)!, sent)).toMatchObject({ byApplication: false })
+    sent.set('was.byApplication', mark(false))
+    expect(changed(readRole(sent)!, sent)).not.toHaveProperty('byApplication')
+  })
+
   it('tells from its mark whether its holders were changed', () => {
     const sent = form({
       name: 'Press officer',

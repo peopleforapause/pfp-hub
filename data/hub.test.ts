@@ -120,6 +120,7 @@ import {
   markRead,
   noteDone,
   noteLeft,
+  noteRole,
   noteTask,
   react,
   readEmail,
@@ -166,6 +167,14 @@ import {
   tickTaskStep,
 } from './projects'
 import { countAllWaiting, decideGroupRequest, listGroupRequests } from './requests'
+import {
+  applyForRole,
+  claimRole,
+  decideOnRole,
+  giveRoleBack,
+  listRoleApplications,
+  withdrawFromRole,
+} from './roles'
 import { createSignInToken, redeemSignInToken } from './sign-in-links'
 import {
   createCommunity,
@@ -474,6 +483,14 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       }),
     updateRole: (person) => updateRole(person, 'a-role', { name: 'Mine', holders: [] }),
     removeRole: (person) => removeRole(person, 'a-role'),
+    // What they do with the group's roles (rule 73): an open one, theirs, and one by application,
+    // for which they and the member wait.
+    claimRole: (person) => claimRole(person, 'an-open-role'),
+    giveRoleBack: (person) => giveRoleBack(person, 'a-role'),
+    applyForRole: (person) => applyForRole(person, 'another-waited-for-role', 'Mine'),
+    withdrawFromRole: (person) => withdrawFromRole(person, 'a-waited-for-role'),
+    listRoleApplications: (person) => listRoleApplications(person, group.id),
+    decideOnRole: (person) => decideOnRole(person, 'an-application', true),
     // Manage and the admins' one list (rules 44 to 48, 51).
     makeTeamMember: (person) => makeTeamMember(person, group.id, member.id),
     // Someone in the hub who is not in it, the admin, to their own project, which they created
@@ -561,8 +578,9 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     noteDone: (person) => noteDone(person, ownTaskId),
     // And another line of it, which tells the other person.
     noteTask: (person, other) => noteTask(person, ownTaskId, 'given', [other.id]),
-    // And the line that they left the group.
+    // And the lines that they left the group, and claimed a role of it.
     noteLeft: (person) => noteLeft(person, group.id),
+    noteRole: (person) => noteRole(person, group.id, 'role_claimed', 'Host'),
     // What is done to a message (rule 58): their own in their DM, which they would edit and
     // delete, and the member's in the channel of the group they lead, which they would react to.
     editMessage: async (person) => {
@@ -667,6 +685,20 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
           name: 'Host',
           holders: { create: { userId: outsider.id } },
         },
+      })
+      await prisma.role.createMany({
+        data: [
+          { id: 'an-open-role', groupId: group.id, name: 'Scout' },
+          ...['a-waited-for-role', 'another-waited-for-role'].map((id) => ({
+            ...{ id, groupId: group.id, name: 'Treasurer', byApplication: true },
+          })),
+        ],
+      })
+      await prisma.roleApplication.createMany({
+        data: [
+          { id: 'an-application', userId: member.id, text: 'Me' },
+          { id: 'their-application', userId: outsider.id, text: 'Mine' },
+        ].map((one) => ({ ...one, roleId: 'a-waited-for-role', groupId: group.id })),
       })
       announcementId = (
         await prisma.announcement.create({

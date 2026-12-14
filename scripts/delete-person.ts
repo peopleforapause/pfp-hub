@@ -56,9 +56,10 @@ async function main() {
   if (person) {
     const { memberships, tasksDone, stepsTicked, taskPlaces, sessions, signInLinks } = person.rows
     const { messages, readMarks, hubLines, reactions, mentions, announcementsDone } = person.rows
-    const { feedback } = person.rows
+    const { feedback, roleApplications } = person.rows
     console.log(
-      `  hub: the person, ${memberships} applications and memberships, ${tasksDone} tasks done, ` +
+      `  hub: the person, ${memberships} applications and memberships, ` +
+        `${roleApplications} applications for roles, ${tasksDone} tasks done, ` +
         `${stepsTicked} steps ticked, ${taskPlaces} places on tasks, ` +
         `${announcementsDone} announcements marked done, ` +
         `${feedback} feedback, ${readMarks} read marks, ${reactions} reactions, ` +

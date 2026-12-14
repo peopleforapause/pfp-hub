@@ -466,13 +466,16 @@ export type PersonKey = keyof typeof PEOPLE
 
 /**
  * A team's role (rule 53): its name, its text, who of the team's members holds it (none: it is
- * open), and whether it is open to more people while held (`several`).
+ * open), whether it is open to more people while held (`several`), and whether they apply for it,
+ * where they would else claim it (`byApplication`; rule 73), with the applications that wait.
  */
 export type Role = {
   name: string
   text: string
   holders?: readonly PersonKey[]
   several?: boolean
+  byApplication?: boolean
+  applied?: readonly (readonly [PersonKey, string])[]
 }
 
 /** A role's text under the four headings a new role's form starts with (lib/manage.ts). */
@@ -608,7 +611,8 @@ export const TEAMS: readonly Team[] = [
     trial: ['laura'],
     applied: [['priya', 'I’d like to design for the accounts. I can do two posts a week.']],
     // One that one person holds, and that person a second; one that two hold, the lead and a
-    // trial team member, open to more people; two that are open.
+    // trial team member, open to more people; two that are open, one of which members claim and
+    // one by application, for which one waits.
     roles: [
       {
         name: 'Press officer',
@@ -658,6 +662,13 @@ export const TEAMS: readonly Team[] = [
           '- A post on each account most days.\n- Replies within a day.',
           `- ${doc('posting_guide')}\n- The Press officer, for anything a reporter asks there.`,
         ),
+        byApplication: true,
+        applied: [
+          [
+            'laura',
+            'I run our school’s accounts and answer every parent who writes. I could post on weekday evenings.',
+          ],
+        ],
       },
     ],
   },

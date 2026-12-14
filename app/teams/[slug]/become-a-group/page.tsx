@@ -1,8 +1,9 @@
 import { notFound, redirect } from 'next/navigation'
-import { Choice, FormActions, FormCard, NotSaved, TextArea } from '@/components/form'
+import { SendApplication } from '@/components/apply-view'
+import { Choice, FormCard, NotSaved, TextArea } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { Crumb } from '@/components/crumb'
-import { button, PageHead, PrivacyLink } from '@/components/ui'
+import { PageHead } from '@/components/ui'
 import { getTeam } from '@/data/teams'
 import { keptFor } from '@/lib/kept'
 import { groupPath } from '@/lib/links'
@@ -57,16 +58,7 @@ export default async function BecomeGroupPage({
           required
           testId="answer"
         />
-        {/* The red button may come when the page's blue title is out of sight: a blue rule
-            stands above it, as on an apply page. */}
-        <div className="border-t-[6px] border-blue pt-5">
-          <FormActions>
-            <button className={button.primary} data-testid="send-application">
-              Send application
-            </button>
-            <PrivacyLink />
-          </FormActions>
-        </div>
+        <SendApplication />
       </FormCard>
     </HubFrame>
   )

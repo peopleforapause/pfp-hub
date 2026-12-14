@@ -545,31 +545,33 @@ model TaskStepTick {
 /// Applications and memberships alike: one row per person and group, re-used when someone
 /// applies again after a rejection.
 model Membership {
-  id                 String           @id @default(uuid())
-  userId             String           @map("user_id")
-  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  groupId            String           @map("group_id")
-  group              Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  status             MembershipStatus @default(pending)
+  id                 String            @id @default(uuid())
+  userId             String            @map("user_id")
+  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  groupId            String            @map("group_id")
+  group              Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  status             MembershipStatus  @default(pending)
   /// A team's trial team member: accepted from an application, until its lead makes them a
   /// team member; the same rights either way (P 17.4). Never set in a project.
-  trial              Boolean          @default(false)
-  applicationText    String?          @map("application_text")
+  trial              Boolean           @default(false)
+  applicationText    String?           @map("application_text")
   /// The answers to the group's questions, each with its question as it stood: [{ question, answer }].
-  applicationAnswers Json             @default("[]") @map("application_answers")
-  decidedAt          DateTime?        @map("decided_at") @db.Timestamptz(3)
-  decidedById        String?          @map("decided_by_id")
-  decidedBy          User?            @relation("MembershipDecider", fields: [decidedById], references: [id], onDelete: SetNull)
-  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  applicationAnswers Json              @default("[]") @map("application_answers")
+  decidedAt          DateTime?         @map("decided_at") @db.Timestamptz(3)
+  decidedById        String?           @map("decided_by_id")
+  decidedBy          User?             @relation("MembershipDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
   /// Since when a member is one, as the database notes (the migration `dms_and_reads`): what
   /// was written in the group's channel before counts as read for them (the vault's project
   /// ",implement messaging in the hub", Spec 7). None while it is no member's.
-  memberSince        DateTime?        @map("member_since") @db.Timestamptz(3)
+  memberSince        DateTime?         @map("member_since") @db.Timestamptz(3)
   /// Of a project's member: they manage it (`Manager`).
   manager            Manager?
   /// Of a team's member: the roles they hold in it (`RoleHolder`).
   roles              RoleHolder[]
+  /// And those they applied for, while the application waits (`RoleApplication`).
+  roleApplications   RoleApplication[]
 
   @@unique([userId, groupId])
   @@index([groupId, status])
@@ -595,22 +597,28 @@ model Manager {
 /// and its holders, any number of the team's members; none: it is open. It gives no rights. A
 /// project has none.
 model Role {
-  id          String       @id @default(uuid())
-  groupId     String       @map("group_id")
-  group       Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  name        String
+  id            String            @id @default(uuid())
+  groupId       String            @map("group_id")
+  group         Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  name          String
   /// What the role is, whom it reports to, its accountabilities and objectives, its resources
   /// and people: markdown, like a team's description.
-  description String       @default("")
-  holders     RoleHolder[]
+  description   String            @default("")
+  holders       RoleHolder[]
   /// Open to more people, which whoever manages the team ticks: it stays among the team's open
   /// roles while others hold it. Since 2026-12-09 (the vault's item "let several people share
   /// a role of a hub team"), before which a role was open only while nobody held it.
-  several     Boolean      @default(false)
+  several       Boolean           @default(false)
+  /// How the team's members get it while it is open (rule 73 of data/rules.ts): each claims it
+  /// (false), or applies for it, and whoever manages the team decides. Since 2026-12-14 (the
+  /// vault's item "let team members claim or apply for open roles on the hub"), before which it
+  /// was given alone.
+  byApplication Boolean           @default(false) @map("by_application")
+  applications  RoleApplication[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  /// What `RoleHolder` refers to: a role with its team.
+  /// What `RoleHolder` and `RoleApplication` refer to: a role with its team.
   @@unique([id, groupId])
   @@index([groupId])
   @@map("roles")
@@ -629,6 +637,25 @@ model RoleHolder {
   @@id([roleId, userId])
   @@index([userId, groupId])
   @@map("role_holders")
+}
+
+/// An application for a role by a member of its team (rule 73), with what they wrote, while it
+/// waits: accepted, it is a `RoleHolder`; rejected, withdrawn or overtaken by a claim, it is
+/// gone. Its keys are a holder's: whatever ends the membership takes it with it.
+model RoleApplication {
+  id         String     @id @default(uuid())
+  roleId     String     @map("role_id")
+  userId     String     @map("user_id")
+  groupId    String     @map("group_id")
+  role       Role       @relation(fields: [roleId, groupId], references: [id, groupId], onDelete: Cascade)
+  membership Membership @relation(fields: [userId, groupId], references: [userId, groupId], onDelete: Cascade)
+  text       String
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([roleId, userId])
+  @@index([userId, groupId])
+  @@index([groupId])
+  @@map("role_applications")
 }
 
 /// A member's done mark on a task for everyone (until 2026-12-10 on a quest's step, whose id
@@ -944,7 +971,7 @@ model Message {
   conversation    Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   authorId        String?       @map("author_id")
   author          User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
-  /// What it says; of the hub's line that a task was done, the task's title as it was then.
+  /// What it says; of the hub's line of a task or a role, its title or name as it was then.
   text            String
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   /// Of a reply in a channel: the thread's first message, which it answers. A DM has no threads.
@@ -964,7 +991,7 @@ model Message {
   /// due day (M 11); so too of the line that it is due the next day (`due_soon`).
   day             DateTime?     @db.Date
   /// Whom the hub's line names: who joined, who marked the task done, who did what a line of a
-  /// task says (`noteTask`). It goes with them (M 6). The line that a task's due day passed names
+  /// task or a role says (`noteTask`, `noteRole`). It goes with them (M 6). The line that a task's due day passed names
   /// the task's people as mentions (`mentions`; since 2026-12-04, before which it named its one
   /// person here, and the migration `task_several` made that a mention too); the other lines of
   /// a task mention whom they tell.
@@ -1011,7 +1038,9 @@ model Message {
 /// people (`claimed`) or gave it back (`given_back`), that its due date changed (`due_changed`)
 /// and that it was removed (`removed`); and the day before its due day, in its thread, that it
 /// is due (`due_soon`; `noteDueSoon`). And that somebody left the group of their own accord
-/// (`left`; `noteLeft`; Decided changes, 4). Every line counts for the group's lead too.
+/// (`left`; `noteLeft`; Decided changes, 4), and, since 2026-12-14, that a team's member claimed
+/// a role of it or gave one back (`role_claimed`, `role_given_back`; `noteRole`), whose name is
+/// the line's text. Every line counts for the group's lead too.
 enum HubLine {
   joined
   done
@@ -1024,6 +1053,8 @@ enum HubLine {
   removed
   due_soon
   left
+  role_claimed
+  role_given_back
 
   @@map("hub_line")
 }
