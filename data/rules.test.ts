@@ -90,6 +90,7 @@ let stream: { id: string; slug: string }, localGroup: { id: string; slug: string
 const PROJECT = added('project', false)
 const OPEN_PROJECT = added('project', true)
 const LOCAL_GROUP = added('local_group', false)
+const COMMUNITY = added('local_community', false)
 const NATIONAL_TEAM = added('national_team', false)
 const VACANCY = added('vacancy', false)
 const GET_STARTED = { kind: 'project', enrolls: 'everyone' } as const
@@ -1515,22 +1516,19 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
 })
 
 describe('rule 11: admins alone add a group, name its lead, change its address and remove it', () => {
-  const named = (leadEmail: string | null) => ({ leadEmail, hidden: false })
-
   it('lets an admin add each kind with what its form held, at an address from the name', async () => {
     expect(
       await addGroup(
         admin,
         VACANCY,
         { name: 'Start a local group', description: 'A lot of work' },
-        { leadEmail: null, hidden: true },
+        { hidden: true },
       ),
     ).toEqual({
       id: expect.any(String),
       kind: 'vacancy',
       slug: 'start-a-local-group',
       template: false,
-      leadUnknown: false,
     })
     expect(await getGroup(admin, 'start-a-local-group')).toMatchObject({
       kind: 'vacancy',
@@ -1542,7 +1540,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       memberCount: 0,
     })
     // An address that is taken, by whatever kind, gets a number; a name without letters a word.
-    expect(await addGroup(admin, LOCAL_GROUP, { name: 'Town halls', zip: '52240' })).toMatchObject({
+    expect(await addGroup(admin, COMMUNITY, { name: 'Town halls', zip: '52240' })).toMatchObject({
       kind: 'local_community',
       slug: 'town-halls-2',
     })
@@ -1566,8 +1564,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       listed: true,
       leadId: admin.id,
     })
-    // A local group is joined with one click (since 2026-11-28); without a lead it is a local
-    // circle, with nobody in it (since 2026-11-30).
+    // A local circle is joined with one click, and has nobody in it (since 2026-11-30).
     expect(await prisma.group.findUnique({ where: { slug: 'town-halls-2' } })).toMatchObject({
       byApplication: false,
       listed: false,
@@ -1582,10 +1579,10 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
     })
   })
 
-  it('adds a stream with its lead, a member with that: the admin, unless they name another', async () => {
+  it('adds a stream with its lead, a member with that: the admin who adds it', async () => {
     expect(
       await addGroup(admin, PROJECT, { name: 'Op-eds & letters', commitment: 'A few hours' }),
-    ).toMatchObject({ kind: 'project', slug: 'op-eds-letters', leadUnknown: false })
+    ).toMatchObject({ kind: 'project', slug: 'op-eds-letters' })
     expect(await getGroup(admin, 'op-eds-letters')).toMatchObject({
       name: 'Op-eds & letters',
       commitment: 'A few hours',
@@ -1593,83 +1590,64 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       membership: 'member',
       memberCount: 1,
     })
-
-    await addGroup(admin, PROJECT, { name: 'Phone banking' }, named(member.email))
-    expect(await getGroup(member, 'phone-banking')).toMatchObject({
-      lead: { id: member.id },
-      membership: 'member',
-      canManage: true,
-    })
-    expect(
-      await prisma.membership.findFirst({ where: { group: { slug: 'phone-banking' } } }),
-    ).toMatchObject({ userId: member.id, status: 'member', decidedById: admin.id })
-    expect((await getGroup(admin, 'phone-banking'))?.membership).toBeNull()
-
-    // An address nobody has signed up with: the admin leads it, and is told so.
-    expect(
-      await addGroup(admin, PROJECT, { name: 'Letters' }, named('nobody@example.com')),
-    ).toMatchObject({ slug: 'letters', leadUnknown: true })
-    expect(await getGroup(stranger, 'letters')).toMatchObject({ lead: { id: admin.id } })
   })
 
-  it('adds a local group with the lead who was named, else a local circle; the other kinds have none', async () => {
-    // No lead: a local circle, anywhere, which nobody is in, the admin neither (since
-    // 2026-11-30), and which anyone joins with one click.
-    const where = { name: 'Ann Arbor for a Pause', place: 'Ann Arbor, MI', zip: '48104' }
-    expect(await addGroup(admin, LOCAL_GROUP, where)).toEqual({
+  it('adds a local circle with nobody in it, a local group and a national team led by the admin, and the vacancy without a lead', async () => {
+    // A local circle, anywhere, which nobody is in, the admin neither (since 2026-11-30), and
+    // which anyone joins with one click.
+    const where = { name: 'Ann Arbor circle', place: 'Ann Arbor, MI', zip: '48104' }
+    expect(await addGroup(admin, COMMUNITY, where)).toEqual({
       id: expect.any(String),
       kind: 'local_community',
-      slug: 'ann-arbor-for-a-pause',
+      slug: 'ann-arbor-circle',
       template: false,
-      leadUnknown: false,
     })
-    expect(
-      await prisma.group.findUnique({ where: { slug: 'ann-arbor-for-a-pause' } }),
-    ).toMatchObject({ ...where, byApplication: false, leadId: null, creatorId: null })
-    expect(await getGroup(stranger, 'ann-arbor-for-a-pause')).toMatchObject({
+    expect(await prisma.group.findUnique({ where: { slug: 'ann-arbor-circle' } })).toMatchObject({
+      ...where,
+      byApplication: false,
+      leadId: null,
+      creatorId: null,
+    })
+    expect(await getGroup(stranger, 'ann-arbor-circle')).toMatchObject({
       kind: 'local_community',
       lead: null,
       memberCount: 0,
     })
-    expect(await joinOpen(stranger, 'ann-arbor-for-a-pause')).toMatchObject({
+    expect(await joinOpen(stranger, 'ann-arbor-circle')).toMatchObject({
       kind: 'local_community',
     })
-    expect(await getGroup(stranger, 'ann-arbor-for-a-pause')).toMatchObject({
+    expect(await getGroup(stranger, 'ann-arbor-circle')).toMatchObject({
       membership: 'member',
       memberCount: 1,
     })
 
-    // A lead who has signed up: a local group, with them as its member.
-    expect(
-      await addGroup(admin, LOCAL_GROUP, { name: 'Detroit', zip: '48201' }, named(member.email)),
-    ).toMatchObject({ kind: 'local_group', leadUnknown: false })
-    expect(await getGroup(member, 'detroit')).toMatchObject({
+    // A local group: the admin leads it, a member with that, until they make a member its lead
+    // (since 2026-12-14, as before 2026-11-30), and stays a member then.
+    const detroit = { name: 'Detroit for a Pause', zip: '48201' }
+    const group = (await addGroup(admin, LOCAL_GROUP, detroit))!
+    expect(group).toMatchObject({ kind: 'local_group', slug: 'detroit-for-a-pause' })
+    expect(await getGroup(admin, 'detroit-for-a-pause')).toMatchObject({
       kind: 'local_group',
-      lead: { id: member.id },
+      lead: { id: admin.id },
       membership: 'member',
       memberCount: 1,
     })
+    expect(await joinOpen(member, 'detroit-for-a-pause')).not.toBeNull()
+    expect(await setLead(admin, group.id, member.id)).toBe(true)
+    expect(await getGroup(member, 'detroit-for-a-pause')).toMatchObject({
+      name: 'Detroit for a Pause',
+      lead: { id: member.id },
+      canManage: true,
+      memberCount: 2,
+    })
 
-    // An address nobody has signed up with: a local circle all the same, and the admin is told so.
-    expect(
-      await addGroup(
-        admin,
-        LOCAL_GROUP,
-        { name: 'Austin', zip: '78701' },
-        named('nobody@example.com'),
-      ),
-    ).toMatchObject({ kind: 'local_community', leadUnknown: true })
-    expect(await getGroup(stranger, 'austin')).toMatchObject({ lead: null, memberCount: 0 })
-
-    // A national team without a lead who has signed up is still led by the admin.
-    expect(
-      await addGroup(admin, NATIONAL_TEAM, { name: 'Press' }, named('nobody@example.com')),
-    ).toMatchObject({ kind: 'national_team', leadUnknown: true })
+    // A national team too.
+    expect(await addGroup(admin, NATIONAL_TEAM, { name: 'Press' })).toMatchObject({
+      kind: 'national_team',
+    })
     expect(await getGroup(stranger, 'press')).toMatchObject({ lead: { id: admin.id } })
 
-    expect(
-      await addGroup(admin, VACANCY, { name: 'Media outreach' }, named(member.email)),
-    ).toMatchObject({ leadUnknown: false })
+    expect(await addGroup(admin, VACANCY, { name: 'Media outreach' })).not.toBeNull()
     expect(await getGroup(stranger, 'media-outreach')).toMatchObject({
       lead: null,
       memberCount: 0,

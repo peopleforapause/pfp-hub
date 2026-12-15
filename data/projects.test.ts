@@ -1534,7 +1534,7 @@ describe('rule 67: every new local circle gets a project of each template that a
   it('gives a circle an admin adds the same projects, with nobody in them, and a local group none', async () => {
     await pickCircleTemplates(admin, { starter: true })
     const content = { name: 'Asheville circle', description: '' }
-    const circle = (await addGroup(admin, added('local_group'), content))!
+    const circle = (await addGroup(admin, added('local_community'), content))!
     expect(circle.kind).toBe('local_community')
     const copies = await prisma.group.findMany({
       where: { teamId: circle.id },
@@ -1543,13 +1543,7 @@ describe('rule 67: every new local circle gets a project of each template that a
     expect(copies).toMatchObject([
       { name: 'Getting started with local organizing', creatorId: null, memberships: [] },
     ])
-    const named = { leadEmail: teamLead.email, hidden: false }
-    const group = (await addGroup(
-      admin,
-      added('local_group'),
-      { ...content, name: 'Ithaca' },
-      named,
-    ))!
+    const group = (await addGroup(admin, added('local_group'), { ...content, name: 'Ithaca' }))!
     expect(group.kind).toBe('local_group')
     expect(await prisma.group.count({ where: { teamId: group.id } })).toBe(0)
   })

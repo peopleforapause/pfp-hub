@@ -127,7 +127,7 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'admin',
     'renee',
-    'an admin: in Applications waits one of every kind (to the hub, to become a member, to list a project, to become a local group, to lead one); three direct links; Advanced; New national team and New local group on Teams; the roles of the Comms team and of the Madison group in their Manage; on the map, the rally at the Capitol is 2 miles from her',
+    'an admin: in Applications waits one of every kind (to the hub, to become a member, to list a project, to become a local group, to lead one); three direct links; Advanced; New national team and New local circle or group on Teams; the roles of the Comms team and of the Madison group in their Manage; on the map, the rally at the Capitol is 2 miles from her',
   ],
 ]
 

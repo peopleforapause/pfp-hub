@@ -455,7 +455,6 @@ describe('the forms of Manage', () => {
       name: '',
       description: 'We write.',
       resources: '',
-      leadEmail: 'someone@example.com',
       hidden: 'on',
     })
     const { kept } = await refused(teams.createTeam, sent, admin, '/teams/new?kind=national_team')
@@ -1599,19 +1598,16 @@ describe('a local group that an admin establishes (rule 69: until 2026-12-09 the
     expect(emailed()).toEqual([])
   })
 
-  it('a local group added with its lead: to its page, and nobody near it is emailed', async () => {
-    const group = form({
-      kind: 'local_group',
-      name: 'Hendersonville for a Pause',
-      place: 'Asheville, NC',
-      zip: '28801',
-      description: '',
-      resources: '',
-      leadEmail: member.email,
-    })
-    expect(await run(() => teams.createTeam(group))).toBe(
-      'redirect /teams/hendersonville-for-a-pause',
-    )
+  it('a local circle or group that an admin adds: to its page, and nobody near it is emailed', async () => {
+    const added = [
+      ['local_community', 'Hendersonville circle', 'hendersonville-circle'],
+      ['local_group', 'Hendersonville for a Pause', 'hendersonville-for-a-pause'],
+    ]
+    for (const [kind, name, slug] of added) {
+      const where = { place: 'Asheville, NC', zip: '28801', description: '', resources: '' }
+      const group = form({ kind, name, ...where })
+      expect(await run(() => teams.createTeam(group))).toBe(`redirect /teams/${slug}`)
+    }
     expect(emailed()).toEqual([])
   })
 })

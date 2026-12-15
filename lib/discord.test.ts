@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { takeOut } from '@/data/hub'
-import { addGroup, updateSettings } from '@/data/manage'
+import { addGroup, setLead, updateSettings } from '@/data/manage'
 import { applyTo, decide, joinOpen, leave } from '@/data/memberships'
 import { prisma } from '@/data/prisma'
 import { getProject } from '@/data/projects'
@@ -155,13 +155,12 @@ describe('nothing new goes on Discord (Simon, 2026-12-01)', () => {
     const person = await createPerson({ discordUserId: USER, zip: '28804', state: 'NC' })
     members.set(USER, [OTHER_ROLE])
 
-    // An admin adds a national team, which she leads.
-    const team = (await addGroup(
-      admin,
-      added('national_team'),
-      { name: 'Comms' },
-      { leadEmail: person.email, hidden: false },
-    ))!
+    // An admin adds a national team and makes her its lead ("Make lead", whose action brings
+    // her Discord roles up to date).
+    const team = (await addGroup(admin, added('national_team'), { name: 'Comms' }))!
+    await createMembership(person.id, team.id, 'member')
+    expect(await setLead(admin, team.id, person.id)).toBe(true)
+    await syncRoles(person.id)
     // Her project, which an admin lists for everyone in its Manage (the Save's `after()`).
     const project = await createGroup({
       kind: 'project',

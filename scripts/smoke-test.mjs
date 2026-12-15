@@ -623,7 +623,7 @@ async function main() {
   const teamsPage = await page('/teams')
   const projectsPage = await page('/projects')
   check(
-    'an admin has a national team and a local group beside the title of Teams, each opening its form, and "Announcements" and "Advanced" (until 2026-12-04 "Add to the hub") on Projects',
+    'an admin has a national team and a local circle or group beside the title of Teams, each opening its form, and "Announcements" and "Advanced" (until 2026-12-04 "Add to the hub") on Projects',
     teamsPage.status === 200 &&
       teamsPage.html.includes('href="/teams/new?kind=national_team"') &&
       teamsPage.html.includes('href="/teams/new?kind=local_group"') &&
@@ -691,22 +691,35 @@ async function main() {
     'a team that goes takes its roles with it',
     sql('select (select count(*) from roles), (select count(*) from role_holders)') === '0|0',
   )
-  // A local group without a lead: a local circle, with nobody in it (since 2026-11-30).
+  // A local circle, with nobody in it, as its form has it picked; or a local group, which the
+  // admin leads (since 2026-12-14).
   const local = formOf((await page('/teams/new?kind=local_group')).html, 'new-form')
-  local.set('name', 'Austin for a Pause')
+  local.set('name', 'Austin circle')
   local.set('place', 'Austin, TX')
   local.set('zip', '78701')
   const circle = await post('/teams/new?kind=local_group', local, { cookie })
+  const localRow = (slug) =>
+    sql(
+      `select g.kind, g.by_application, u.email, g.zip, (select count(*) from memberships m where m.group_id = g.id) from groups g left join users u on u.id = g.lead_id where g.slug = '${slug}'`,
+    )
   check(
-    'Create adds a local group without a lead as a local circle that nobody is in, and opens its page',
+    'Create, with "Local circle" picked as the form has it, adds a local circle that nobody is in, and opens its page',
     circle.status === 303 &&
-      circle.headers.get('location') === '/teams/austin-for-a-pause' &&
-      sql(
-        "select g.kind, g.by_application, g.lead_id is null, g.zip, (select count(*) from memberships m where m.group_id = g.id) from groups g where g.slug = 'austin-for-a-pause'",
-      ) === 'local_community|f|t|78701|0',
+      circle.headers.get('location') === '/teams/austin-circle' &&
+      localRow('austin-circle') === 'local_community|f||78701|0',
     circle.headers.get('location'),
   )
-  sql("delete from groups where slug = 'austin-for-a-pause'")
+  local.set('kind', 'local_group')
+  local.set('name', 'Austin for a Pause')
+  const localGroup = await post('/teams/new?kind=local_group', local, { cookie })
+  check(
+    'Create, with "Local group" picked, adds a local group, led by the admin who added it, and opens its page',
+    localGroup.status === 303 &&
+      localGroup.headers.get('location') === '/teams/austin-for-a-pause' &&
+      localRow('austin-for-a-pause') === 'local_group|f|smoke@example.com|78701|1',
+    localGroup.headers.get('location'),
+  )
+  sql("delete from groups where slug in ('austin-circle', 'austin-for-a-pause')")
   const contentForm = await page('/manage/social-media')
   const content = formOf(contentForm.html, 'manage-form')
   content.set('name', 'Social media')

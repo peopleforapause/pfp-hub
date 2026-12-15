@@ -701,42 +701,33 @@ const UNNAMED: Record<GroupKind, string> = {
 /**
  * Rule 11: an admin adds a project, a team or a vacancy to the hub (`added` in lib/manage.ts
  * says how it is joined; a project nobody joins is never added; the forms beside the title of
- * Teams offer a national team and a local group: `KINDS`), with what its form held: the
- * content, and whether it is hidden. Its address comes from the name ("Town halls" is
- * town-halls; a second one town-halls-2). A project an admin adds is listed for everyone, as
- * every stream was. What has a lead (lib/kinds.ts, `hasLead`: a national team, a project
- * joined by application) has it from its first moment: whoever has the address that was
- * named, else the admin who adds it. A local group is led by its lead, whoever has the
- * address that was named, and is else a local circle (a local community), which nobody
- * is in yet and anyone joins with one click (since 2026-11-30; before, the admin led it).
- * `leadUnknown` says that nobody has the address that was named. The lead is a member with
- * that. A local circle gets the projects of the templates admins picked for new ones, with
- * nobody in them (`startCircleProjects`, rule 67). One of the same kind and name added within
- * the last minute is the same form sent twice: that one is returned. Null, adding nothing,
- * for anybody else, and for a name longer than a name may be (`NAME_MAX`). Nothing of it goes
- * on Discord (lib/kinds.ts, `carriesDiscord`).
+ * Teams offer a national team, and a local circle or a local group: `KINDS`), with what its
+ * form held: the content, and whether it is hidden. Its address comes from the name ("Town
+ * halls" is town-halls; a second one town-halls-2). A project an admin adds is listed for
+ * everyone, as every stream was. What has a lead (lib/kinds.ts, `hasLead`: a national team, a
+ * local group, a project joined by application) has it from its first moment, the admin who
+ * adds it, who is a member with that, until they make a member its lead (`setLead`). A local
+ * circle (a local community) is added with nobody in it, and anyone joins it with one click;
+ * it gets the projects of the templates admins picked for new ones, with nobody in them
+ * (`startCircleProjects`, rule 67). One of the same kind and name added within the last minute
+ * is the same form sent twice: that one is returned. Null, adding nothing, for anybody else,
+ * and for a name longer than a name may be (`NAME_MAX`). Nothing of it goes on Discord
+ * (lib/kinds.ts, `carriesDiscord`).
  */
 export async function addGroup(
   person: Person,
-  { kind: asked, byApplication }: Added,
+  { kind, byApplication }: Added,
   content: GroupContent,
-  { leadEmail, hidden }: NewSettings = { leadEmail: null, hidden: false },
-): Promise<(GroupPlace & { id: string; leadUnknown: boolean }) | null> {
+  { hidden }: NewSettings = { hidden: false },
+): Promise<(GroupPlace & { id: string }) | null> {
   if (!isAdmin(person) || nameTooLong(content.name)) return null
-  const led = hasLead({ kind: asked, byApplication })
-  const named =
-    leadEmail && led
-      ? await prisma.user.findUnique({ where: { email: leadEmail }, select: { id: true } })
-      : null
-  const leadUnknown = Boolean(leadEmail) && led && !named
-  const kind = asked === 'local_group' && !named ? 'local_community' : asked
-  const leadId = named?.id ?? (hasLead({ kind, byApplication }) ? person.id : null)
+  const leadId = hasLead({ kind, byApplication }) ? person.id : null
   const { name } = content
   const twin = await prisma.group.findFirst({
     where: { kind, name, createdAt: { gte: new Date(Date.now() - 60_000) } },
     select: { ...PLACE, id: true },
   })
-  if (twin) return { ...twin, leadUnknown }
+  if (twin) return twin
   // A membership that begins without an application.
   const admitted = { status: 'member', decidedAt: new Date(), decidedById: person.id } as const
   const { id, slug } = await createAtFreeAddress(kind, name, (slug) =>
@@ -756,7 +747,7 @@ export async function addGroup(
     }),
   )
   if (kind === 'local_community') await startCircleProjects(id, null)
-  return { id, kind, slug, template: false, leadUnknown }
+  return { id, kind, slug, template: false }
 }
 
 /**

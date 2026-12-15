@@ -13,8 +13,8 @@ import { saveCircleTemplates } from './actions'
 // to the hub, with Announcements on Projects"; at /manage until then, which leads here now),
 // from Projects, where only admins have it; anybody else finds nothing here. On it: the way to
 // the direct links (Spec 8), which have their own page, with a line on what one is. A team is
-// not added here: "New national team" and "New local group" beside the title of Teams open its
-// form (app/teams/new/page.tsx). Nor is a project: an admin creates one like anyone, with
+// not added here: "New national team" and "New local circle or group" beside the title of Teams
+// open its form (app/teams/new/page.tsx). Nor is a project: an admin creates one like anyone, with
 // "Create a project", and lists it, recommends it or makes it a template in its Manage. Below
 // stands the project nobody joins (Spec 12), Get started, which no list of Projects has for an
 // admin, with the way to its Manage (until 2026-12-04 also the quest that came with a local

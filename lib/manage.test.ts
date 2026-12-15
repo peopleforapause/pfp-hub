@@ -473,17 +473,12 @@ describe('readSettings', () => {
 })
 
 describe('readNewSettings', () => {
-  it('reads the lead’s email address and the hidden checkbox of a group that is being added', () => {
-    expect(readNewSettings(form({ leadEmail: ' Dana@Example.org ', hidden: 'on' }))).toEqual({
-      leadEmail: 'dana@example.org',
-      hidden: true,
-    })
-    // It has no address yet: what a request names as one is not read.
-    expect(readNewSettings(form({ slug: 'taken-over' }))).toEqual({
-      leadEmail: null,
-      hidden: false,
-    })
-    expect(readNewSettings(form({ leadEmail: 'Dana Whitfield' }))).toBeNull()
+  it('reads the hidden checkbox of a group that is being added, and no lead (since 2026-12-14)', () => {
+    expect(readNewSettings(form({ hidden: 'on' }))).toEqual({ hidden: true })
+    // It has no address yet: what a request names as one is not read; nor is the lead's email
+    // that a form opened before 2026-12-14 still sends.
+    expect(readNewSettings(form({ slug: 'taken-over' }))).toEqual({ hidden: false })
+    expect(readNewSettings(form({ leadEmail: 'dana@example.org' }))).toEqual({ hidden: false })
   })
 })
 
@@ -715,11 +710,11 @@ describe('why a form of Manage is refused', () => {
 })
 
 describe('readKind', () => {
-  it('reads one of the two kinds that are offered, and nothing else (Spec 18)', () => {
-    for (const kind of ['national_team', 'local_group']) {
+  it('reads one of the three kinds that are offered, and nothing else (Spec 18)', () => {
+    for (const kind of ['national_team', 'local_community', 'local_group']) {
       expect(readKind(kind)).toBe(kind)
     }
-    const others = ['', 'group', 'quest', 'collab', 'vacancy', 'local_community', ['quest'], null]
+    const others = ['', 'group', 'quest', 'collab', 'vacancy', 'project', ['quest'], null]
     for (const kind of others) {
       expect(readKind(kind)).toBeNull()
     }
@@ -740,8 +735,9 @@ describe('added', () => {
     }
   })
 
-  it('adds, by the form that adds a team, a national team or a local group', () => {
+  it('adds, by the form that adds a team, a national team, a local circle or a local group', () => {
     expect(addedBy(form({ kind: 'national_team' }))).toEqual(NATIONAL_TEAM)
+    expect(addedBy(form({ kind: 'local_community' }))).toEqual(COMMUNITY)
     expect(addedBy(form({ kind: 'local_group', open: 'on' }))).toEqual(LOCAL_GROUP)
     expect(addedBy(form({ kind: 'project' }))).toBeNull()
     expect(addedBy(form({ kind: 'vacancy' }))).toBeNull()

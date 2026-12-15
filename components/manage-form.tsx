@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { ManagedGroup } from '@/data/manage'
-import { hasLead, isProject, type Joining } from '@/lib/kinds'
+import { isProject, type Joining } from '@/lib/kinds'
 import {
   fieldsOf,
   forMembers,
@@ -14,7 +14,6 @@ import { notTemplateLabel, openLabel } from '@/lib/format'
 import type { Kept } from '@/lib/kept'
 import { groupPath } from '@/lib/links'
 import { CheckBox, Choice, NOT_BLANK, TextArea, TextField } from './form'
-import { KIND } from './group-cards'
 import { Block, MarkdownLink } from './ui'
 
 // What the form of Manage and the form that adds a group are both built from (app/manage/):
@@ -36,16 +35,6 @@ export function noticeOf(
   error: unknown,
   group: Joining & { inIt?: ManagedGroup['inIt'] },
 ): string | null {
-  // After "Create": the group is there, and its lead is not who was named; a local group
-  // without one is a local circle (since 2026-11-30).
-  if (error === 'new-lead') {
-    if (group.kind === 'local_community') {
-      return 'Nobody has signed up with the lead’s email you gave: it is a local circle until you make one of its members lead.'
-    }
-    return hasLead(group)
-      ? `Nobody has signed up with the lead’s email you gave: you lead the ${KIND[group.kind].toLowerCase()} until you make one of its members lead.`
-      : null
-  }
   if (error === 'has-people') return group.inIt ? notTemplateLabel(group.inIt) : null
   if (error === 'invalid' && isProject(group.kind)) return NOTICES['invalid-project']
   return typeof error === 'string' && Object.hasOwn(NOTICES, error) ? NOTICES[error] : null
@@ -74,9 +63,6 @@ export const LABELS: Record<ContentField, string> = {
 const ROWS: Partial<Record<ContentField, number>> = { description: 8 }
 
 const CARD = 'flex flex-col gap-5 panel p-[18px] sm:p-6'
-
-/** Below the label of a new local group's lead (CLAUDE.md, rule 5: asked for). */
-const WITHOUT_LEAD = 'With a lead it is a local group, without one a local circle.'
 
 /** A group as its form shows it: its kind, how it is joined, and what its fields hold. */
 export type Shown = Pick<ManagedGroup, keyof Joining | ContentField>
@@ -240,52 +226,34 @@ function Field({ group, field, kept }: { group: Shown; field: ContentField; kept
 }
 
 /**
- * What only admins set, in a card: of a group that is added (no `slug` yet) the lead of what has
- * one (lib/kinds.ts), by their email address (required; a local group's optional, which is an
- * local circle without one: since 2026-11-30, `addGroup` in data/manage.ts); of one that
- * is there, whose lead an admin makes beside a member in Manage (since 2026-11-29), the page's
- * address (a new one's comes from its name; a vacancy's stays), below /templates/ for a
- * template; of a project (`project`: lib/manage.ts, `projectSettingsOf`) its place among the
- * recommended ones (where
- * it may be listed, which "Share with" in its content says: since 2026-11-29, in place of the
- * box "Listed for everyone" here), and whether it is a template (Spec 14.1), with the line on
- * its card in Resources that says what it is a template for (the vault's project ",get protest
- * project template live on the hub", Spec 14.1); and, where `hidden` is given (a new team's
- * form), whether it is hidden (`HideBox`), which Manage has at its top instead. Of a form that
- * came back (`kept`), as it was typed.
+ * What only admins set, in a card: of a group that is there the page's address (a new one's
+ * comes from its name; a vacancy's stays), below /templates/ for a template; its lead an admin
+ * makes beside a member in Manage (since 2026-11-29; the one way since 2026-12-14, when a new
+ * team's form lost its lead's email); of a project (`project`: lib/manage.ts,
+ * `projectSettingsOf`) its place among the recommended ones (where it may be listed, which
+ * "Share with" in its content says: since 2026-11-29, in place of the box "Listed for everyone"
+ * here), and whether it is a template (Spec 14.1), with the line on its card in Resources that
+ * says what it is a template for (the vault's project ",get protest project template live on
+ * the hub", Spec 14.1); and, where `hidden` is given (a new team's form), whether it is hidden
+ * (`HideBox`), which Manage has at its top instead. Of a form that came back (`kept`), as it
+ * was typed.
  */
 export function AdminFields({
   group,
-  leadEmail,
   slug,
   project,
   hidden,
   kept,
 }: {
   group: Joining
-  leadEmail?: string
   slug?: string
   project?: Partial<ProjectSettings>
   hidden?: boolean
   kept?: Kept | null
 }) {
   const { kind } = group
-  const leadOptional = kind === 'local_group'
   return (
     <div className={CARD}>
-      {hasLead(group) && slug === undefined && (
-        <TextField
-          name="leadEmail"
-          label="Lead’s email"
-          type="email"
-          defaultValue={leadEmail ?? ''}
-          kept={kept}
-          required={!leadOptional}
-          optional={leadOptional}
-          note={leadOptional && WITHOUT_LEAD}
-          maxLength={254}
-        />
-      )}
       {/* A vacancy has no page of its own, and "Apply to lead a local group" finds its one by
           its address (lib/links.ts): it stays as it is. */}
       {slug !== undefined && kind === 'vacancy' && <input type="hidden" name="slug" value={slug} />}

@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Enrolls, GroupKind } from '@/generated/prisma/client'
 import { hubToday, isDay } from './days'
-import { normalizeEmail } from './email-address'
 import { EVERYONE, webLink } from './format'
 import { isLocal, isProject, type Joining } from './kinds'
 import { isHubPage, RESERVED_SLUGS } from './links'
@@ -198,7 +197,7 @@ export function slugOf(name: string): string {
     .replace(/^-+|-+$/g, '')
 }
 
-export type NewSettings = { leadEmail: string | null; hidden: boolean }
+export type NewSettings = { hidden: boolean }
 
 /**
  * What only admins set of a project (the project ",create hub v2", Spec 14.1): whether it is
@@ -241,17 +240,13 @@ export function projectSettingsOf({
 }
 
 /**
- * What only admins set of a group that is being added (Spec 15): the lead by their email
- * address, none for no lead, and whether the group is hidden until it is ready (its
- * checkbox). Its address comes from its name. Null unless the email is sound.
+ * What only admins set of a group that is being added: whether it is hidden until it is ready
+ * (its checkbox). Its address comes from its name, and its lead an admin makes beside a member
+ * in its Manage (`setLead` in data/manage.ts; since 2026-12-14 the one way: before, its form
+ * named one by their email). A form opened before still sends that email, which names nobody.
  */
-export function readNewSettings(form: FormData, why: string[] = []): NewSettings | null {
-  const typed = oneLine(form.get('leadEmail'))
-  const leadEmail = typed ? normalizeEmail(typed) : null
-  if (refuse(why, [typed !== '' && !leadEmail && 'The lead’s email is no email address.'])) {
-    return null
-  }
-  return { leadEmail, hidden: form.get('hidden') === 'on' }
+export function readNewSettings(form: FormData): NewSettings {
+  return { hidden: form.get('hidden') === 'on' }
 }
 
 /**
@@ -505,19 +500,27 @@ export function changed<Read extends object>(read: Read, form: FormData): Partia
 }
 
 /**
- * The kinds of team an admin adds, in their order beside the title of Teams (the project
- * ",create hub v2", Spec 18; there since 2026-11-30, before on "Add to the hub"): a national
- * team and a local group, which is a local circle where its form names no lead who has
- * signed up (`addGroup` in data/manage.ts). A project is created by "Create a project", like
- * anyone's, and listed in its Manage; a volunteer's local community by "Start a local
- * circle".
+ * The forms that add a team, by their buttons beside the title of Teams, in their order (the
+ * project ",create hub v2", Spec 18; there since 2026-11-30, before on "Add to the hub"): a
+ * national team, and a local circle or a local group, which its form picks (since 2026-12-14,
+ * the vault's item "drop the lead's email from the hub's new team forms and offer circle or
+ * group"; before, it was a local group's form, which added a local circle where it named no
+ * lead who had signed up). A form is at the address of its kind (`?kind=`). A project is
+ * created by "Create a project", like anyone's, and listed in its Manage; a volunteer's local
+ * community by "Start a local circle".
  */
-export const KINDS: readonly GroupKind[] = ['national_team', 'local_group']
+export const KINDS = {
+  national_team: 'New national team',
+  local_group: 'New local circle or group',
+} as const satisfies Partial<Record<GroupKind, string>>
 
-/** The kind of what is added, as Teams and its form name it; null for anything else. */
+/**
+ * The kind of what is added, as the address of its form and the form name it: a national team,
+ * a local circle or a local group; null for anything else.
+ */
 export function readKind(value: unknown): GroupKind | null {
   const kind = oneLine(value) as GroupKind
-  return KINDS.includes(kind) ? kind : null
+  return kind === 'national_team' || isLocal(kind) ? kind : null
 }
 
 /** What is added, and how it will be joined: nobody adds a project nobody joins. */

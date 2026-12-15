@@ -11,7 +11,7 @@ import { notifyRoleReviewers } from '@/lib/applications'
 import { forgetGroupInvite } from '@/lib/group-invite'
 import { tellAdminsOfNewGroup, tellAdminsOfRequest } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
-import { adminErrorsPath, groupPath, helloPath, pageAfterSignIn, rolePath } from '@/lib/links'
+import { groupPath, helloPath, pageAfterSignIn, rolePath } from '@/lib/links'
 import { addedBy, readContent, readNewSettings } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { readCommunity, readLocalGroupRequest } from '@/lib/teams'
@@ -131,12 +131,10 @@ export async function sendRoleApplication(formData: FormData): Promise<void> {
 }
 
 /**
- * "Create national team" (or local group), of an admin's form of a new team (the project
- * ",create hub v2", Spec 18; app/teams/new/page.tsx at `?kind=`): an admin's, by the data-access
- * module's rule 11. Nothing of it is there before; then on to its page. Where the lead that was
- * named could not be taken, it is there all the same, and its Manage says so, where the lead is
- * set, with what was typed. Nothing of it goes on Discord (since 2026-12-01): it talks in its
- * channel in Messages.
+ * "Create national team", or "Create" of a local circle or group, of an admin's form of a new
+ * team (the project ",create hub v2", Spec 18; app/teams/new/page.tsx at `?kind=`): an admin's,
+ * by the data-access module's rule 11. Nothing of it is there before; then on to its page.
+ * Nothing of it goes on Discord (since 2026-12-01): it talks in its channel in Messages.
  */
 export async function createTeam(formData: FormData): Promise<void> {
   const person = await requireInHub()
@@ -144,11 +142,9 @@ export async function createTeam(formData: FormData): Promise<void> {
   if (!adding) redirect('/teams')
   const why: string[] = []
   const content = readContent(adding, formData, undefined, why)
-  const settings = readNewSettings(formData, why)
-  if (!content || !settings) return sendBack(person, formData, why)
-  const group = await addGroup(person, adding, content, settings)
+  if (!content) return sendBack(person, formData, why)
+  const group = await addGroup(person, adding, content, readNewSettings(formData))
   if (!group) return sendBack(person, formData, [NO_LONGER])
   revalidatePath('/', 'layout')
-  if (group.leadUnknown) return sendBack(person, formData, [], adminErrorsPath(group, ['new-lead']))
   redirect(groupPath(group))
 }

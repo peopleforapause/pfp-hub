@@ -95,7 +95,8 @@ import {
 // beside a manager (rule 29; since 2026-11-28), and below them "Add a member", of a team for
 // admins and of a project for whoever manages it (rule 51; since 2026-11-29, of a project since
 // 2026-12-04), and beside each but the lead, for admins, "Make lead" (rules 11, 48; since
-// 2026-11-29); "End project", or the way back for one that has ended; and for admins alone the
+// 2026-11-29), of a local circle with the line above them that it makes it a local group
+// (since 2026-12-14); "End project", or the way back for one that has ended; and for admins alone the
 // page's address, of a project whether it is listed, its place among the recommended ones and
 // Template, and the way out of the hub. A project
 // nobody joins has no members to list, and stays in the hub. A template, which nobody is in (rule 30), has no
@@ -292,6 +293,14 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
         {roles && <Roles roles={roles} members={members ?? []} />}
         {members && (
           <Block title="Members" id="members" testId="manage-members">
+            {/* Explanatory text that Simon asked for (`CLAUDE.md`, rule 5; 2026-12-14: "it should
+                be very clear that "make lead" turns a circle into a group"), for the admins alone,
+                who make leads, also while nobody is in the circle. */}
+            {leads && circle && (
+              <p className="mb-3" data-testid="circle-becomes">
+                This circle becomes a local group once you make a member its lead.
+              </p>
+            )}
             {members.length > 0 ? (
               <Members
                 members={members}
@@ -616,9 +625,9 @@ function Roles({ roles, members }: { roles: ManagedGroup['roles']; members: Memb
 }
 
 /**
- * The line below a local circle's "Make … lead" (Spec 15): that it becomes a local group, and
- * by which name where that changes (`localGroupName`; since 2026-12-01): "Asheville circle
- * becomes the local group Asheville for a Pause."
+ * The line before a local circle's "Make … lead" (Spec 15; below it until 2026-12-14): that it
+ * becomes a local group, and by which name where that changes (`localGroupName`; since
+ * 2026-12-01): "Asheville circle becomes the local group Asheville for a Pause."
  */
 function becomesLine(name: string): string {
   const named = localGroupName(name)
@@ -638,7 +647,7 @@ function becomesLine(name: string): string {
  * Rule 29; since 2026-11-28. A template has no members to list (rule 30). Where an admin
  * `leads` (rules 11, 48; since 2026-11-29), each member but the lead has "Make lead", which opens
  * the button that makes them its lead: the one before stays a member, and a local circle
- * becomes a local group, which the line beside it says (`becomes`: `becomesLine`).
+ * becomes a local group, which the line before it says (`becomes`: `becomesLine`).
  */
 function Members({
   members,
@@ -712,6 +721,12 @@ function Members({
             {leads && member.id !== leadId && (
               <details className="text-right" data-testid="make-lead">
                 <summary className={quietAction}>Make lead</summary>
+                {/* Before the button, in ink: Simon asked that it be very clear (2026-12-14). */}
+                {leads.becomes && (
+                  <p className="mt-2" data-testid="make-lead-what">
+                    {leads.becomes}
+                  </p>
+                )}
                 <button
                   formAction={makeLead.bind(null, member.id)}
                   className={`${button.tool} mt-2`}
@@ -719,11 +734,6 @@ function Members({
                 >
                   Make {member.name} lead
                 </button>
-                {leads.becomes && (
-                  <p className="mt-1 text-[15px] text-muted" data-testid="make-lead-what">
-                    {leads.becomes}
-                  </p>
-                )}
               </details>
             )}
             {member.id !== leadId && (

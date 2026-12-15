@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import {
+  Choice,
   FormActions,
   FormCard,
   NOT_BLANK,
@@ -18,7 +19,8 @@ import { Block, button, PageHead, quietAction } from '@/components/ui'
 import type { Person } from '@/data/people'
 import { listTeams } from '@/data/teams'
 import { keptFor, type Kept } from '@/lib/kept'
-import { added, readKind, type Added } from '@/lib/manage'
+import { isLocal } from '@/lib/kinds'
+import { added, KINDS, readKind, type Added } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { COMMUNITY_SUFFIX } from '@/lib/teams'
 import { isState, placeOf, STATES_BY_NAME, townOfZip } from '@/lib/zip'
@@ -33,9 +35,9 @@ import { createLocalCommunity, createTeam } from '../actions'
 // exists already, and the state with theirs. "Start local circle" makes it (the data's
 // local community) and opens its page, for whoever is in a local team already too (Simon,
 // 2026-12-08). A form that was not saved comes back as it was sent (`?kept=`, lib/kept.ts). At
-// `?kind=` (`national_team`, `local_group`) it is an admin's
-// form of a new national team or local group instead (`NewTeamForm`), which "New national team"
-// and "New local group" beside the title of Teams open (since 2026-11-30, the vault's task "let
+// `?kind=` (`national_team`, `local_group`) it is an admin's form of a new national team, or of
+// a new local circle or group, instead (`NewTeamForm`), which "New national team" and "New local
+// circle or group" beside the title of Teams open (since 2026-11-30, the vault's task "let
 // admins create national teams and local groups anywhere from Teams"; at /manage?kind= until
 // 2026-12-04, which leads here now): for anybody else it is not there.
 const TEXTS = { town: 'Town', description: 'Description' }
@@ -113,36 +115,48 @@ export default async function NewTeamPage({ searchParams }: PageProps<'/teams/ne
 }
 
 /**
- * An admin's form of a new national team or local group (the project ",create hub v2", Spec
- * 18): Manage's fields for it, empty, and what admins set of it. Nothing is added before its
- * "Create …": whoever leaves it leaves nothing behind. A national team's lead is the admin who
- * fills it in, unless they name another; a local group's lead field is empty, and without one it
- * is a local circle (since 2026-11-30; Spec 15). Nothing new goes on Discord (since
+ * An admin's form of a new national team, or of a new local circle or group (the project
+ * ",create hub v2", Spec 18): of a local one first which of the two it is, a local circle
+ * picked (the vault's item "drop the lead's email from the hub's new team forms and offer
+ * circle or group", since 2026-12-14: before, a local group's form named its lead by email, and
+ * was a local circle without one), then Manage's fields for it, empty, and what admins set of
+ * it. Nothing is added before its "Create": whoever leaves it leaves nothing behind. A national
+ * team and a local group are led by the admin who fills it in until they make a member lead in
+ * its Manage; a local circle has nobody in it (Spec 15; `addGroup` in data/manage.ts). Its name
+ * is what is typed, whichever of the two is picked. Nothing new goes on Discord (since
  * 2026-12-01). One that was not saved comes back as it was sent (`kept`).
  */
 function NewTeamForm({ person, group, kept }: { person: Person; group: Added; kept: Kept | null }) {
   const { kind } = group
-  const word = KIND[kind].toLowerCase()
+  const local = isLocal(kind)
   return (
     <HubFrame person={person} tab="teams">
       <Crumb href="/teams">Teams</Crumb>
-      <PageHead title={`New ${word}`} />
+      <PageHead title={local ? KINDS.local_group : KINDS.national_team} />
       <form action={createTeam} data-testid="new-form">
-        <input type="hidden" name="kind" value={kind} />
         <Refused kept={kept} className="mb-5" />
         <SizeCheck className="mb-5" />
+        {local ? (
+          <div className="mb-5">
+            <Choice
+              name="kind"
+              legend="Kind"
+              options={{ local_community: KIND.local_community, local_group: KIND.local_group }}
+              defaultValue="local_community"
+              kept={kept}
+              testId="kind"
+            />
+          </div>
+        ) : (
+          <input type="hidden" name="kind" value={kind} />
+        )}
         <ContentBlocks group={blank(group)} kept={kept} />
         <Block title="Admin" testId="admin">
-          <AdminFields
-            group={group}
-            leadEmail={kind === 'local_group' ? '' : person.email}
-            hidden={false}
-            kept={kept}
-          />
+          <AdminFields group={group} hidden={false} kept={kept} />
         </Block>
         <SaveBar>
           <button className={button.ink} data-testid="create">
-            Create {word}
+            {local ? 'Create' : `Create ${KIND[kind].toLowerCase()}`}
           </button>
         </SaveBar>
       </form>

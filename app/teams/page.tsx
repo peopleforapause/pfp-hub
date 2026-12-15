@@ -1,5 +1,4 @@
 import Link from 'next/link'
-import { KIND } from '@/components/group-cards'
 import { HEAD_PHOTOS } from '@/components/head-photo'
 import { HubFrame } from '@/components/hub-frame'
 import { NearbyTeam, TeamCard } from '@/components/team-card'
@@ -30,8 +29,8 @@ import { requireInHub } from '@/lib/session'
 // Wherever "Start a local circle" is not the main button, it is a small link beside "All local
 // groups and circles", for whoever is in a local team too (Simon, 2026-12-08; before, whoever
 // was in one created no second). Beside the title, for admins, "New national team" and "New
-// local group", the forms that add one anywhere, a local group with its lead or a local circle
-// without one (since 2026-11-30; before, "Add to the hub" on Projects had them). The words are
+// local circle or group", the forms that add one anywhere (since 2026-11-30; before, "Add to the
+// hub" on Projects had them; "New local group", which named its lead, until 2026-12-14). The words are
 // those of 2026-12-01 (Simon, the vault's item `local group naming, and forming vs established
 // groups`): before, both local kinds were a local group, "Forming" or "Established". In its
 // head a photo of us (components/head-photo.tsx).
@@ -59,14 +58,14 @@ export default async function TeamsPage() {
         action={
           person.isAdmin && (
             <div className="flex flex-wrap gap-2">
-              {KINDS.map((kind) => (
+              {Object.entries(KINDS).map(([kind, label]) => (
                 <Link
                   key={kind}
                   href={`/teams/new?kind=${kind}`}
                   className={button.tool}
                   data-testid={`add-${kind}`}
                 >
-                  New {KIND[kind].toLowerCase()}
+                  {label}
                 </Link>
               ))}
             </div>
