@@ -12,6 +12,7 @@ import {
   taskStepOrder,
 } from './groups'
 import { eventOf, nextEvent, nextEventOf, shownEvents, type GroupEvent } from './events'
+import { PHOTO, photoPathOf } from './page-photos'
 import { COPIED, copyOf, createAtFreeAddress, isCode, PLACE, type GroupPlace } from './manage'
 import { noteDone, noteTask } from './messages'
 import type { Person } from './people'
@@ -213,6 +214,7 @@ const pageFields = (person: Person, today: string) =>
     instructions: true,
     discordChannelId: true,
     discordRoleId: true,
+    photo: PHOTO,
     creator: { select: { id: true, name: true } },
     lead: { select: { id: true, name: true } },
     team: {
@@ -371,6 +373,8 @@ export type ProjectPage = ProjectCard &
      * vault's project ",get protest project template live on the hub", Spec 14.5).
      */
     template: boolean
+    /** The address of the photo across the head of its page (rule 74); null for none. */
+    photo: string | null
   }
 
 /**
@@ -394,7 +398,7 @@ async function pageOf(person: Person, row: PageRow, today: string): Promise<Proj
   const managing = new Set([creatorId, team?.leadId, ...managers.map(({ userId }) => userId)])
   const managesOf = (id: string): Manages =>
     id === leadId ? 'lead' : managing.has(id) ? 'manager' : null
-  const { discordChannelId: _channel, discordRoleId: _role, ...shownPage } = page
+  const { discordChannelId: _channel, discordRoleId: _role, photo, ...shownPage } = page
   // Nobody joins a template, nor applies to it: it expects and asks nothing (since 2026-11-29),
   // and what it has of both stays stored, for when it is no template again.
   const { expectations, questions } = template ? { expectations: '', questions: '' } : shownPage
@@ -508,6 +512,7 @@ async function pageOf(person: Person, row: PageRow, today: string): Promise<Proj
     invites: stands && creatorId === person.id,
     canEnd: manages && row.enrolls === null && !template && !row.ended,
     template,
+    photo: photoPathOf(photo),
   }
 }
 
@@ -680,7 +685,8 @@ export async function listOwnTeams(person: Person): Promise<{ slug: string; name
  * values: lib/projects.ts): they are its creator and a member, and it is unlisted, and so
  * joined with one click, as a team's project is (rule 63; since 2026-11-30). From a
  * template that shows to them it takes the time, the resources and the tasks, a task with its
- * steps, none ticked, and no due date (since 2026-11-28); as a team's project it is created by
+ * steps, none ticked, and no due date (since 2026-11-28), and a copy of its page's photo (rule
+ * 74; since 2026-12-14); as a team's project it is created by
  * a member of that team. With `list`, the request to list it waits (rule 34), with how it is
  * joined once listed (`byApplication`). It is never a template, from a template neither: admins alone make one (rule 47:
  * `createTemplate`, and Template in Manage). One of the same name by the same person within

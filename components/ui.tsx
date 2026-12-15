@@ -48,7 +48,8 @@ export const feedbackRoom = 'lg:max-[88rem]:pr-[76px]'
 
 /**
  * A page's head: the title in ink, with a badge, and beside it (on a phone right below it) the
- * page's call to action. `before` stands left of it all: a profile's initials. No chip stands
+ * page's call to action. `before` stands left of it all: a profile's initials. `crumb`, the
+ * link back (components/crumb.tsx), stands above it, and on the photo's top where it has one. No chip stands
  * above a title and no title is blue, on every page as on Projects (Simon, 2026-11-29): what a
  * chip said that the page says nowhere else is the first of the facts below it (`MetaItem`).
  */
@@ -58,6 +59,7 @@ export function PageHead({
   action,
   before,
   photo,
+  crumb,
   children,
 }: {
   title: ReactNode
@@ -66,6 +68,7 @@ export function PageHead({
   before?: ReactNode
   /** A photo of us across the head (components/head-photo.tsx). */
   photo?: Photo
+  crumb?: ReactNode
   children?: ReactNode
 }) {
   // With a photo the title stands on its fade: the negative margin lifts the head onto the
@@ -92,10 +95,21 @@ export function PageHead({
       </div>
     </div>
   )
-  if (!photo) return head
+  if (!photo) {
+    return (
+      <>
+        {crumb}
+        {head}
+      </>
+    )
+  }
+  // The link back stands where it stands without a photo, on the photo's top.
   return (
     <>
-      <HeadPhoto photo={photo} />
+      <div className="relative">
+        <HeadPhoto photo={photo} />
+        {crumb && <div className="absolute inset-x-0 top-0 pt-6 sm:pt-8">{crumb}</div>}
+      </div>
       {head}
     </>
   )

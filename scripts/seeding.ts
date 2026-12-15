@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { dropStored } from '@/data/files'
 import { noteSwitch } from '@/data/messages'
+import { newPhotoId } from '@/data/page-photos'
 import { prisma } from '@/data/prisma'
 import { AGREEMENT_VERSION } from '@/lib/agreement'
 import { COMMUNITY_QUESTION } from '@/lib/applications'
@@ -272,6 +273,16 @@ function eventRow(event: Event) {
   }
 }
 
+/**
+ * The photo across the head of a team's or a project's page (rule 74), of `public/photos`, as
+ * its Manage would store it; none for none.
+ */
+function photoRow(file: string | undefined) {
+  if (!file) return undefined
+  const bytes = readFileSync(join(process.cwd(), 'public/photos', file))
+  return { create: { id: newPhotoId(), bytes, type: 'image/jpeg' } }
+}
+
 /** The picture at the top of the newest announcement (rule 68): a photo of the hub's own. */
 const PICTURE_ID = 'dcCrowdAtTheCapitol_01'
 
@@ -412,6 +423,7 @@ export async function seed(): Promise<void> {
         creatorId: team.creator && people[team.creator],
         leadId: team.lead && people[team.lead],
         events: { create: (team.events ?? []).map(eventRow) },
+        photo: photoRow(team.photo),
         // A national team and a local group carry a Discord role and channel, as each from
         // before 2026-12-01 does (a local group from before 2026-11-24); a local circle has none,
         // as nothing made since (lib/kinds.ts).
@@ -490,6 +502,7 @@ export async function seed(): Promise<void> {
         discordChannelId: carries ? discordId(1) : null,
         discordRoleId: carries ? discordId(3) : null,
         events: { create: (project.events ?? []).map(eventRow) },
+        photo: photoRow(project.photo),
         tasks: {
           create: tasks.map((task, index) => ({
             position: index + 1,

@@ -509,6 +509,8 @@ export type Team = {
   /** Its roles (rule 53); most teams have none. */
   roles?: readonly Role[]
   events?: readonly Event[]
+  /** The photo across the head of its page (rule 74): a file of `public/photos`. */
+  photo?: string
 }
 
 /**
@@ -608,6 +610,7 @@ export const TEAMS: readonly Team[] = [
     description:
       'We write and publish what People for a Pause says in public: social media, the newsletter, blog posts and pitches to reporters.\n\n[The why and how of a pause](https://youtu.be/udDZDFlZW8U)\n\n### What we do\n\nA post on our accounts most days, the newsletter once a month, a blog post every few weeks, and answers to the reporters who write to us.\n\n### Who should apply\n\nPeople who write, edit, design or cut video and have two hours a week or more. You don’t need to have done it for a living. New team members start with short pieces that someone else edits.',
     resources: docs('comms_handbook', 'posting_guide'),
+    photo: 'dc-banner-painting-wide.jpg',
     lead: 'diane',
     members: ['diane', 'caleb', 'laura'],
     trial: ['laura'],
@@ -752,6 +755,8 @@ export type Project = {
   /** Who has done which of its tasks for everyone, by their places among its tasks, from 0. */
   done?: Partial<Record<PersonKey, readonly number[]>>
   events?: readonly Event[]
+  /** The photo across the head of its page (rule 74): a file of `public/photos`. */
+  photo?: string
 }
 
 const LUMA = 'https://lu.ma/peopleforapause'
@@ -1048,6 +1053,7 @@ export const PROJECTS: readonly Project[] = [
     name: 'Movie night',
     description: 'A film and a talk afterwards, for people who haven’t heard of us yet.',
     time: 'One evening, and some planning',
+    photo: 'dc-crowd-wide.jpg',
     team: 'asheville',
     creator: 'laura',
     tasks: [

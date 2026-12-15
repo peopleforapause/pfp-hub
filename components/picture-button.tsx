@@ -22,7 +22,7 @@ const LONGEST = 1600
 /** What the browser aims at, below the hub's `PICTURE_MAX`. */
 const AIM = 900_000
 
-/** The qualities it tries, until the picture holds less than `AIM`. */
+/** The qualities it tries, until the picture holds less than what it aims at. */
 const QUALITIES = [0.85, 0.7, 0.55, 0.4]
 
 type Refusal = Extract<Added, { refused: string }>['refused'] | 'read' | 'failed'
@@ -47,36 +47,52 @@ function encode(canvas: HTMLCanvasElement, type: string, quality: number): Promi
 }
 
 /**
- * The picture, at most `LONGEST` px on its long side and upright as the file says
- * (`createImageBitmap` turns it), written anew; null where the browser cannot read it (a HEIC
- * photo in a browser that reads none, an SVG).
+ * The picture drawn anew, upright as the file says (`createImageBitmap` turns it): at most
+ * `longest` px on its long side, and of one taller than wide, where `square` says so, the
+ * square around its middle (a page's photo, which shows no more of it: rule 74). Null where the
+ * browser cannot read it (a HEIC photo in a browser that reads none, an SVG).
  */
-async function shrink(file: File): Promise<Blob | null> {
+export async function draw(
+  file: File,
+  longest: number,
+  square = false,
+): Promise<HTMLCanvasElement | null> {
   let bitmap: ImageBitmap
   try {
     bitmap = await createImageBitmap(file)
   } catch {
     return null
   }
-  const scale = Math.min(1, LONGEST / Math.max(bitmap.width, bitmap.height))
+  const height = square ? Math.min(bitmap.height, bitmap.width) : bitmap.height
+  const top = (bitmap.height - height) / 2
+  const scale = Math.min(1, longest / Math.max(bitmap.width, height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(bitmap.width * scale))
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  canvas.height = Math.max(1, Math.round(height * scale))
   const context = canvas.getContext('2d')
   if (!context) return null
-  const type = writesWebp() ? 'image/webp' : 'image/jpeg'
-  if (type === 'image/jpeg') {
+  if (!writesWebp()) {
     // A JPEG has no transparency: what was transparent is white, not black. Pixels of the
     // picture, no color of the page's.
     context.fillStyle = '#ffffff'
     context.fillRect(0, 0, canvas.width, canvas.height)
   }
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  context.drawImage(bitmap, 0, top, bitmap.width, height, 0, 0, canvas.width, canvas.height)
   bitmap.close()
+  return canvas
+}
+
+/**
+ * What `draw` drew, written as a WebP where the browser can and else as a JPEG, in the first of
+ * `QUALITIES` that holds less than `aim` bytes, else the last: nothing of the file's own data
+ * comes along. Null where the browser writes none.
+ */
+export async function written(canvas: HTMLCanvasElement, aim: number): Promise<Blob | null> {
+  const type = writesWebp() ? 'image/webp' : 'image/jpeg'
   let blob: Blob | null = null
   for (const quality of QUALITIES) {
     blob = await encode(canvas, type, quality)
-    if (!blob || blob.size <= AIM) break
+    if (!blob || blob.size <= aim) break
   }
   return blob
 }
@@ -128,7 +144,8 @@ export function PictureButton({ field }: { field: string }) {
     setBusy(true)
     setNotice(null)
     try {
-      const picture = await shrink(picked)
+      const canvas = await draw(picked, LONGEST)
+      const picture = canvas && (await written(canvas, AIM))
       if (!picture) return setNotice('read')
       const data = new FormData()
       data.set('picture', picture)

@@ -26,6 +26,11 @@ export function picturePath(id: string): string {
   return `/api/pictures/${id}`
 }
 
+/** The address of the photo `id` across the head of a page (rule 74; data/page-photos.ts). */
+export function pagePhotoPath(id: string): string {
+  return `/api/page-photos/${id}`
+}
+
 /** Whether an image's `src` in a text is a picture of the hub's, by its address alone. */
 export function isPicturePath(src: string): boolean {
   return PICTURE_PATH.test(src)

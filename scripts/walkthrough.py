@@ -377,6 +377,22 @@ def checks(w, state, path):
         if w.width == "desktop":
             rows = w.tid("heard").locator("label").evaluate_all("tags => [...new Set(tags.map((tag) => tag.offsetTop))]")
             assert len(rows) == 3, f"How did you hear about us?: {len(rows)} rows of tags"
+    if path in ("/teams/comms", "/projects/movie-night"):
+        # Rule 74: the seed gives the Comms team and Movie night a photo, across the head of the page as Projects has
+        # one, with the way back and Manage on it; decoration, which nobody describes.
+        photo = w.tid("head-photo").locator("img")
+        expect(photo).to_have_attribute("src", re.compile(r"^/api/page-photos/[A-Za-z0-9_-]{22}$"))
+        expect(photo).to_have_attribute("alt", "")
+        w.page.wait_for_function("img => img.complete && img.naturalWidth > 0", arg=photo.element_handle())
+        expect(w.tid("head-photo").locator("..").get_by_test_id("back")).to_be_visible()
+    if path in ("/teams/greenville", "/projects/talk-to-friends"):
+        expect(w.tid("head-photo")).to_have_count(0)
+    if path in ("/manage/comms", "/manage/movie-night"):
+        # Rule 74: its photo at the top of the content, with the ways to replace and remove it.
+        expect(w.tid("content").get_by_test_id("photo-field")).to_be_visible()
+        expect(w.tid("photo-preview")).to_have_attribute("src", re.compile(r"^/api/page-photos/"))
+        expect(w.tid("upload-photo")).to_have_text("Replace photo")
+        expect(w.tid("remove-photo")).to_have_text("Remove photo")
     if path == "/me/delete":
         # Spec 6: deleting one's account keeps one on the newsletter, which has its own way out.
         expect(w.tid("delete-newsletter")).to_contain_text("You stay on our newsletter")
@@ -2560,6 +2576,66 @@ def at_its_end(walk):
     """Whether a conversation's pane stands at its newest message: its last one is in view."""
     last = walk.tid("message").last
     expect(last).to_be_in_viewport()
+
+
+def page_photos(browser, width, options, shots, errors, emails):
+    """The photo across the head of a team's page (rule 74): Alicia, who leads the Community engagement team, uploads
+    one in its Manage, a photo of 2400 by 743 that the browser draws anew, which shows there before it is saved and on
+    the page once it is; a newcomer finds it there; she replaces it with another, at a new address, the first one
+    deleted, and removes that, which leaves the page as it was."""
+    alicia = Walk(browser, width, options, shots, errors)
+    alicia.sign_in(emails["team-lead"])
+    alicia.goto("/manage/community-engagement")
+    expect(alicia.tid("upload-photo")).to_have_text("Upload a photo")
+    expect(alicia.tid("remove-photo")).to_have_count(0)
+    with alicia.page.expect_file_chooser() as chooser:
+        alicia.tid("upload-photo").click()
+    chooser.value.set_files("public/photos/dc-banner-painting-wide.jpg")
+    expect(alicia.page.locator("canvas[data-testid=photo-preview]")).to_be_visible()
+    expect(alicia.tid("upload-photo")).to_have_text("Replace photo")
+    alicia.tid("photo-field").scroll_into_view_if_needed()
+    alicia.shot("team-lead-manage-photo-picked")
+    alicia.tid("save").click()
+    expect(alicia.page).to_have_url(URL + "/teams/community-engagement")
+    hydrated(alicia.page)
+    first = alicia.tid("head-photo").locator("img").get_attribute("src")
+    served = alicia.context.request.get(URL + first)
+    assert served.status == 200 and served.headers["content-type"] in ("image/webp", "image/jpeg"), "not served"
+    assert served.body() != Path("public/photos/dc-banner-painting-wide.jpg").read_bytes(), "not drawn anew"
+    alicia.shot("team-lead-team-photo")
+
+    # Whoever opens the page sees it: a newcomer, as anyone in the hub.
+    newcomer = Walk(browser, width, options, shots, errors)
+    newcomer.sign_in(emails["accepted"])
+    newcomer.goto("/teams/community-engagement")
+    expect(newcomer.tid("head-photo").locator("img")).to_have_attribute("src", first)
+    expect(newcomer.tid("head-photo").locator("img")).to_have_attribute("alt", "")
+    newcomer.shot("accepted-team-photo")
+
+    # Replaced: a new address, and the one before is gone.
+    alicia.goto("/manage/community-engagement")
+    expect(alicia.tid("photo-preview")).to_have_attribute("src", first)
+    with alicia.page.expect_file_chooser() as chooser:
+        alicia.tid("upload-photo").click()
+    chooser.value.set_files("public/photos/dc-crowd-narrow.jpg")
+    expect(alicia.page.locator("canvas[data-testid=photo-preview]")).to_be_visible()
+    alicia.tid("save").click()
+    expect(alicia.page).to_have_url(URL + "/teams/community-engagement")
+    second = alicia.tid("head-photo").locator("img").get_attribute("src")
+    assert second != first, "a photo that replaced another kept its address"
+    assert alicia.context.request.get(URL + first).status == 404, "a photo that was replaced is still served"
+
+    # Removed: the page is as it was without one.
+    alicia.goto("/manage/community-engagement")
+    alicia.tid("remove-photo").click()
+    expect(alicia.page).to_have_url(URL + "/manage/community-engagement#photo")
+    expect(alicia.tid("photo-preview")).to_have_count(0)
+    expect(alicia.tid("upload-photo")).to_have_text("Upload a photo")
+    assert alicia.context.request.get(URL + second).status == 404, "a photo that was removed is still served"
+    newcomer.goto("/teams/community-engagement")
+    expect(newcomer.tid("head-photo")).to_have_count(0)
+    alicia.close()
+    newcomer.close()
 
 
 FLYER = {
@@ -6617,6 +6693,7 @@ def run(browser, width, options):
     manage(browser, width, options, shots, errors, emails)
     journey(browser, width, options, shots, errors, emails)
     the_map(browser, width, options, shots, errors, emails)
+    page_photos(browser, width, options, shots, errors, emails)
     # Files last: what it sends would stand in the lists that the parts above check.
     files(browser, width, options, shots, errors, emails)
 

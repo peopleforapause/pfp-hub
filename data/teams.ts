@@ -13,6 +13,7 @@ import { eventOf, nextEvent, nextEventOf, shownEvents, type GroupEvent } from '.
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { byName, namesFor, type Names } from './profiles'
+import { PHOTO, photoPathOf } from './page-photos'
 import { canManage, editsAsMember, IN_HUB, inHub, MANAGED, visibleTo, writesTo } from './rules'
 
 // Teams (the project ",create hub v2", Spec 12, 14 and 15; P 17 to 19; rules 39 to 43 of
@@ -233,6 +234,8 @@ export type TeamPage = TeamCard & {
    * become a local group (`open`), or it waits for the admins (`waiting`). Null otherwise.
    */
   becoming: 'open' | 'waiting' | null
+  /** The address of the photo across the head of its page (rule 74); null for none. */
+  photo: string | null
 }
 
 /**
@@ -252,12 +255,13 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
       questions: true,
       resources: true,
       discordChannelId: true,
+      photo: PHOTO,
       ...CARRIES,
       requests: { where: { kind: 'local_group', status: 'pending' }, select: { id: true } },
     },
   })
   if (!row) return null
-  const { expectations, questions, resources, discordChannelId, requests, ...rest } = row
+  const { expectations, questions, resources, discordChannelId, requests, photo, ...rest } = row
   const { listed, teamId, enrolls, template, discordRoleId, ...cardRow } = rest
   const carries = carriesDiscord({
     kind: row.kind,
@@ -333,6 +337,7 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     leave: !inside ? null : access === 'lead' ? 'lead' : 'member',
     becoming:
       row.kind !== 'local_community' || !inside ? null : requests.length > 0 ? 'waiting' : 'open',
+    photo: photoPathOf(photo),
   }
 }
 

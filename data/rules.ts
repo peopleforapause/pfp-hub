@@ -608,6 +608,17 @@ import type { Person } from './people'
  *     in the team's channel, for its lead (61), and no email of its own. Whatever ends a
  *     membership ends that person's applications for the team's roles (38).
  *
+ * The photo across the head of a project's or a team's page (data/page-photos.ts; since
+ * 2026-12-14, Simon's feedback and the vault's item "let whoever manages a hub project or team
+ * give its page a photo"), tested in page-photos.test.ts:
+ *
+ * 74. Whoever edits a project's or a team's texts (10, 39: whoever manages it, and a local
+ *     circle's members) gives its page a photo, replaces it and removes it: a JPEG, PNG or WebP
+ *     of 1 MB at most, one at a time. It is stored as it was sent, at an address nobody guesses,
+ *     new with each upload, and names nobody; one that is replaced or removed is deleted, and
+ *     so is one whose group goes. Whoever may open the page sees it (14, 22), nobody else. A
+ *     project made from a template starts with a copy of the template's (33, 67).
+ *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
  * sign-in (the signup form, sign-in links).

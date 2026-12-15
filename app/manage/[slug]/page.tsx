@@ -20,6 +20,7 @@ import {
   SaveBar,
 } from '@/components/manage-form'
 import { Crumb } from '@/components/crumb'
+import { PhotoField } from '@/components/photo-field'
 import {
   Block,
   button,
@@ -67,6 +68,7 @@ import {
   openTask,
   rejectApplication,
   removeMemberOf,
+  removePhoto,
   reopenManaged,
   saveManage,
   takeBackManager,
@@ -248,6 +250,23 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
           group={group}
           fields={fields.filter((field) => !elsewhere.includes(field))}
           kept={keptContent}
+          photo={
+            group.takesPhoto && (
+              <PhotoField
+                current={group.photo}
+                remove={
+                  <button
+                    formAction={removePhoto}
+                    className={`${button.tool} gap-2`}
+                    data-testid="remove-photo"
+                  >
+                    <Icon name="trash" />
+                    Remove photo
+                  </button>
+                }
+              />
+            )
+          }
           between={group.events && <Events events={group.events} told={told} />}
           share={
             shared && (

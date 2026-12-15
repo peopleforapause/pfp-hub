@@ -2,11 +2,14 @@
 // 2026-12-06: the hub should show the people behind it). It spans the window below the top bar
 // and fades into the page from the middle of its height, wholly gone at 85%, so that the title,
 // which stands on the fade, and what follows it are ink on the page's own paper in either mode.
-// It comes from the hub itself (`public/photos`), as the content security policy asks.
+// It comes from the hub itself (`public/photos`), as the content security policy asks; a
+// project's or a team's, which whoever edits its texts uploaded (rule 74), from
+// /api/page-photos/<id>.
 
-/** `wide` is shown from 640 px, `narrow` (5:4) below. What matters stands in the upper half.
- * Where the band is flatter than the wide photo its middle shows, or its foot (`foot`). */
-export type Photo = { wide: string; narrow: string; alt: string; foot?: boolean }
+/** `wide` is shown from 640 px, `narrow` (5:4) below, and with none `wide` everywhere. What
+ * matters stands in the upper half. Where the band is flatter than the photo its middle shows,
+ * or its foot (`foot`). */
+export type Photo = { wide: string; narrow?: string; alt: string; foot?: boolean }
 
 // From our protest in Washington, DC, on 2026-09-19: cut from the website's photos and from the
 // originals in the event's media folder, saved without their metadata (where and with which
@@ -30,12 +33,17 @@ export const HEAD_PHOTOS = {
   },
 } satisfies Record<string, Photo>
 
+/** A page's own photo, at `path` (rule 74): one for every width, and decoration (`alt=""`). */
+export function pagePhoto(path: string | null): Photo | undefined {
+  return path ? { wide: path, alt: '' } : undefined
+}
+
 export function HeadPhoto({ photo }: { photo: Photo }) {
   return (
     <picture className="mx-[calc(50%-50vw)] -mt-6 block sm:-mt-8" data-testid="head-photo">
-      <source media="(min-width: 640px)" srcSet={photo.wide} />
+      {photo.narrow && <source media="(min-width: 640px)" srcSet={photo.wide} />}
       <img
-        src={photo.narrow}
+        src={photo.narrow ?? photo.wide}
         alt={photo.alt}
         fetchPriority="high"
         className={`h-[300px] w-full object-cover mask-b-from-50% mask-b-to-85% sm:h-[clamp(340px,31vw,520px)] ${photo.foot ? 'sm:object-bottom' : ''} dark:brightness-[.8]`}

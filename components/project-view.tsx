@@ -33,6 +33,7 @@ import { Act, DiscordBar, Foot, Leave, Pending } from './joining'
 import { Markdown } from './markdown'
 import { ProjectBadge } from './project-card'
 import { Crumb } from './crumb'
+import { pagePhoto } from './head-photo'
 import {
   Block,
   button,
@@ -95,26 +96,34 @@ export function ProjectView({
   const reviewer = project.lead ?? project.creator
   return (
     <HubFrame person={person} tab={tabOf(project)}>
-      <Crumb
-        href={
-          project.template ? TEMPLATES_PATH : project.team ? groupPath(project.team) : '/projects'
-        }
-        aside={
-          project.canManage && (
-            <Link
-              href={managePath(project)}
-              className={`${button.tool} gap-2`}
-              data-testid="manage"
-            >
-              Manage <WaitingCount count={project.waiting} />
-            </Link>
-          )
-        }
-      >
-        {project.template ? 'Templates' : project.team ? project.team.name : 'Projects'}
-      </Crumb>
       <PageHead
         title={project.name}
+        photo={pagePhoto(project.photo)}
+        crumb={
+          <Crumb
+            onPhoto={Boolean(project.photo)}
+            href={
+              project.template
+                ? TEMPLATES_PATH
+                : project.team
+                  ? groupPath(project.team)
+                  : '/projects'
+            }
+            aside={
+              project.canManage && (
+                <Link
+                  href={managePath(project)}
+                  className={`${button.tool} gap-2`}
+                  data-testid="manage"
+                >
+                  Manage <WaitingCount count={project.waiting} />
+                </Link>
+              )
+            }
+          >
+            {project.template ? 'Templates' : project.team ? project.team.name : 'Projects'}
+          </Crumb>
+        }
         badge={
           <>
             <ProjectBadge project={project} joined />

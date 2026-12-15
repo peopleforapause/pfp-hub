@@ -48,6 +48,7 @@ import {
 } from './feedback'
 import { addFile, getFile } from './files'
 import { getGroup, listGroups } from './groups'
+import { getPagePhoto, setPagePhoto } from './page-photos'
 import { addPicture, getPicture } from './pictures'
 import {
   acceptInvitation,
@@ -621,6 +622,9 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     // A picture as "Add a picture" sends it, and the one that is there (rule 68).
     addPicture: (person) => addPicture(person, new Uint8Array([0xff, 0xd8, 0xff, 0xe0])),
     getPicture: (person) => getPicture(person, PICTURE_ID),
+    // A photo for the page of the group they lead, and the one it has (rule 74).
+    setPagePhoto: (person) => setPagePhoto(person, group.id, new Uint8Array([0xff, 0xd8, 0xff])),
+    getPagePhoto: (person) => getPagePhoto(person, PICTURE_ID),
     // A file as a message's box uploads it, and their own that is not sent yet (rule 70).
     addFile: (person) => addFile(person, { name: 'Plan.pdf', bytes: new Uint8Array([1, 2, 3]) }),
     getFile: (person) => getFile(person, FILE_ID),
@@ -715,6 +719,14 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       await prisma.sharedWelcome.create({ data: { text: 'Welcome, from all of us.' } })
       await prisma.picture.create({
         data: { id: PICTURE_ID, bytes: new Uint8Array([0xff, 0xd8, 0xff]), type: 'image/jpeg' },
+      })
+      await prisma.pagePhoto.create({
+        data: {
+          id: PICTURE_ID,
+          groupId: group.id,
+          bytes: new Uint8Array([0xff, 0xd8, 0xff]),
+          type: 'image/jpeg',
+        },
       })
       const ref = await fileStore()!.put(FILE_ID, new Uint8Array([1, 2, 3]), 'application/pdf')
       await prisma.messageFile.create({

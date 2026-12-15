@@ -19,6 +19,7 @@ import { nameTooLong } from '@/lib/text'
 import { HOLDS, moved, roleOrder, taskOrder, taskPeopleOrder, taskStepOrder } from './groups'
 import { admit, decide, type Decision } from './memberships'
 import { noteDone, noteTask } from './messages'
+import { newPhotoId, PHOTO, photoPathOf, takesPhoto } from './page-photos'
 import { eventOf, shownEvents, type GroupEvent } from './events'
 import type { Person } from './people'
 import { prisma } from './prisma'
@@ -71,6 +72,7 @@ const managedFields = {
   ended: true,
   hidden: true,
   leadId: true,
+  photo: PHOTO,
   tasks: {
     orderBy: taskOrder,
     select: {
@@ -103,7 +105,10 @@ type ManagedRow = Prisma.GroupGetPayload<{ select: typeof managedFields }>
 type ManagedTask = ManagedRow['tasks'][number]
 type ManagedRole = ManagedRow['roles'][number]
 
-export type ManagedGroup = Omit<ManagedRow, 'tasks' | 'roles' | 'managers' | 'requests'> & {
+export type ManagedGroup = Omit<
+  ManagedRow,
+  'tasks' | 'roles' | 'managers' | 'requests' | 'photo'
+> & {
   /**
    * Whether the person manages it (rules 10, 29 and 39); false for a local community's member,
    * who edits its description and resources alone (`editsAsMember`).
@@ -145,6 +150,10 @@ export type ManagedGroup = Omit<ManagedRow, 'tasks' | 'roles' | 'managers' | 're
    * 2026-11-29), for the line in Admin that says so; null for everybody but an admin.
    */
   inIt: InIt | null
+  /** Whether its page has a photo, which its Manage uploads (rule 74): not the vacancy's. */
+  takesPhoto: boolean
+  /** The address of the photo across the head of its page (rule 74); null for none. */
+  photo: string | null
 }
 
 /**
@@ -184,7 +193,7 @@ export async function getManaged(
     select: { ...managedFields, events: shownEvents(today) },
   })
   if (!group) return null
-  const { tasks, roles, events, managers: _managers, requests, ...managed } = group
+  const { tasks, roles, events, managers: _managers, requests, photo, ...managed } = group
   const manages = canManage(person, group)
   // Rule 71: a project's that runs and is no template, a team's.
   const hasEvents =
@@ -216,6 +225,8 @@ export async function getManaged(
         ? await removalOf(managed.id, inIt, tasks.length, roles.length)
         : null,
     inIt,
+    takesPhoto: takesPhoto(managed.kind),
+    photo: photoPathOf(photo),
   }
 }
 
@@ -773,8 +784,8 @@ export async function createAtFreeAddress<Created>(
 }
 
 /**
- * Rule 33: what a project made from a template takes of it: its kind, time and resources, and
- * its tasks, with their how-tos and who does them, a task for people with its steps, none
+ * Rule 33: what a project made from a template takes of it: its kind, time and resources, a
+ * copy of its page's photo (rule 74; since 2026-12-14), and its tasks, with their how-tos and who does them, a task for people with its steps, none
  * ticked, and a task for everyone with its minutes, button, event and report's question;
  * nobody's, and no due date (since 2026-11-28), which a template's task has none of; who has
  * done one stays with the template's, which has none. Its name and description come from the
@@ -784,6 +795,7 @@ export const COPIED = {
   kind: true,
   commitment: true,
   resources: true,
+  photo: { select: { bytes: true, type: true } },
   tasks: {
     orderBy: taskOrder,
     select: {
@@ -799,11 +811,13 @@ export const COPIED = {
 
 /** The part of a new project's row that it copies of its template (`COPIED`). */
 export function copyOf(template: Prisma.GroupGetPayload<{ select: typeof COPIED }>) {
-  const { kind, commitment, resources, tasks } = template
+  const { kind, commitment, resources, photo, tasks } = template
   return {
     kind,
     commitment,
     resources,
+    // A copy of its own, which goes when the project's is replaced, and the template's stays.
+    photo: photo ? { create: { id: newPhotoId(), ...photo } } : undefined,
     tasks: {
       create: tasks.map(({ steps: own, ...task }) => ({ ...task, steps: { create: own } })),
     },

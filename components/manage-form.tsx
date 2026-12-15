@@ -90,7 +90,8 @@ export function blank(joining: Joining): Shown {
 
 /**
  * A group's content (`fieldsOf`, or of them `fields`: what a community's member edits), first
- * what everyone reads, with a project's "Share with" last (`share`; since 2026-11-29), and
+ * what everyone reads, its page's photo above it all (`photo`, rule 74: Manage's, not the form
+ * that adds a group), with a project's "Share with" last (`share`; since 2026-11-29), and
  * below it how one listed for everyone is joined (`JoiningChoice`; since 2026-11-30), then
  * what is kept for members; as it was typed, of a form that came back unsaved (`kept`). What
  * stands between the two (`between`) is what the group's page has between them: its events
@@ -100,12 +101,14 @@ export function ContentBlocks({
   group,
   fields = fieldsOf(group),
   kept,
+  photo,
   share,
   between,
 }: {
   group: Shown
   fields?: readonly ContentField[]
   kept?: Kept | null
+  photo?: ReactNode
   share?: ReactNode
   between?: ReactNode
 }) {
@@ -113,7 +116,12 @@ export function ContentBlocks({
   return (
     <>
       <Block title="Content" testId="content">
-        <Fields group={group} fields={fields.filter((field) => !isForMembers(field))} kept={kept}>
+        <Fields
+          group={group}
+          fields={fields.filter((field) => !isForMembers(field))}
+          kept={kept}
+          first={photo}
+        >
           {share}
         </Fields>
       </Block>
@@ -140,20 +148,26 @@ export function ResourcesBlock({ group, kept }: { group: Shown; kept?: Kept | nu
   )
 }
 
-/** A line each, the texts as markdown, in a card; what follows them in it (`children`). */
+/**
+ * A line each, the texts as markdown, in a card; what precedes them in it (`first`) and what
+ * follows them (`children`).
+ */
 function Fields({
   group,
   fields,
   kept,
+  first,
   children,
 }: {
   group: Shown
   fields: ContentField[]
   kept?: Kept | null
+  first?: ReactNode
   children?: ReactNode
 }) {
   return (
     <div className={CARD}>
+      {first}
       {fields.map((field) => (
         <Field key={field} group={group} field={field} kept={kept} />
       ))}

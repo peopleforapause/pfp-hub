@@ -420,6 +420,8 @@ model Group {
   conversation Conversation?
   /// The DMs' messages that ask about it ("Question about": M 10).
   askedAbout   Message[]     @relation("AboutGroup")
+  /// Of a project or a team: the photo across the head of its page (`PagePhoto`).
+  photo        PagePhoto?
 
   @@index([teamId])
   @@map("groups")
@@ -794,6 +796,25 @@ model Picture {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@map("pictures")
+}
+
+/// The photo across the head of a project's or a team's page (rule 74; data/page-photos.ts): what
+/// "Photo" in its Manage uploaded, as the browser drew it anew, served at
+/// `/api/page-photos/<id>`. One a group at most: replaced or removed, it is deleted, and it goes
+/// with its group. It names nobody: it stays when whoever uploaded it goes. No history
+/// (prisma/history.test.ts).
+model PagePhoto {
+  /// 16 random bytes in base64url, new with each upload: an address nobody guesses, which a
+  /// browser keeps for good.
+  id        String   @id
+  groupId   String   @unique @map("group_id")
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  bytes     Bytes
+  /// Its media type, by its first bytes (lib/pictures.ts): image/jpeg, image/png or image/webp.
+  type      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("page_photos")
 }
 
 /// The welcome's text for everyone (the vault's item `make the hub's acceptance email a personal

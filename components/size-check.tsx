@@ -27,7 +27,9 @@ export function SizeCheck({ className = '' }: { className?: string }) {
     const check = (event: SubmitEvent) => {
       let bytes = 0
       for (const [name, value] of new FormData(form, event.submitter)) {
-        if (typeof value === 'string') bytes += encoder.encode(name + value).length
+        // A file, a page's photo (components/photo-field.tsx), counts as it is.
+        bytes += encoder.encode(name).length
+        bytes += typeof value === 'string' ? encoder.encode(value).length : value.size
       }
       if (bytes <= SAVE_MAX) {
         setHeld(null)

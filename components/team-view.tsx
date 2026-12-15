@@ -29,6 +29,7 @@ import { ProjectCard } from './project-card'
 import { ChannelActions } from './project-view'
 import { JoinTeam, AccessBadge, RoleBadge } from './team-card'
 import { Crumb } from './crumb'
+import { pagePhoto } from './head-photo'
 import {
   Block,
   button,
@@ -244,20 +245,28 @@ export function TeamView({
       {hello && inside && messaging?.writes && team.kind === 'local_community' && (
         <HelloBox team={team} />
       )}
-      <Crumb
-        href="/teams"
-        aside={
-          team.canEdit && (
-            <Link href={managePath(team)} className={`${button.tool} gap-2`} data-testid="manage">
-              Manage <WaitingCount count={team.waiting} />
-            </Link>
-          )
-        }
-      >
-        Teams
-      </Crumb>
       <PageHead
         title={team.name}
+        photo={pagePhoto(team.photo)}
+        crumb={
+          <Crumb
+            onPhoto={Boolean(team.photo)}
+            href="/teams"
+            aside={
+              team.canEdit && (
+                <Link
+                  href={managePath(team)}
+                  className={`${button.tool} gap-2`}
+                  data-testid="manage"
+                >
+                  Manage <WaitingCount count={team.waiting} />
+                </Link>
+              )
+            }
+          >
+            Teams
+          </Crumb>
+        }
         badge={
           <>
             <AccessBadge access={team.access} />

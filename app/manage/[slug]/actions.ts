@@ -32,6 +32,7 @@ import { getPerson, type Person } from '@/data/people'
 import { decideOnRole } from '@/data/roles'
 import { endProject, reopenProject, requestListing } from '@/data/projects'
 import { discordOfGroup } from '@/data/discord'
+import { setPagePhoto } from '@/data/page-photos'
 import { addEvent, removeEvent, updateEvent, type EventPlace } from '@/data/events'
 import { notifyApplicant, notifyRoleApplicant } from '@/lib/applications'
 import { dropGroupRoleLogged, syncGroupLogged, syncRolesLogged } from '@/lib/discord'
@@ -59,6 +60,7 @@ import {
   readSettings,
   readTask,
 } from '@/lib/manage'
+import { readPicture } from '@/lib/pictures'
 import { readSought } from '@/lib/profile'
 import { readJoining, SHARE } from '@/lib/projects'
 import { requireInHub } from '@/lib/session'
@@ -95,10 +97,13 @@ async function save(formData: FormData): Promise<GroupPlace> {
   if (!group) return sendBack(person, formData, [NO_LONGER])
   const why: string[] = []
   const content = readContent(group, formData, editedFieldsOf(group), why)
-  if (!content) return sendBack(person, formData, why)
+  // A photo picked for its page (rule 74), as the browser drew it anew; none where none was.
+  const photo = group.takesPhoto ? await readPhoto(formData.get('photo'), why) : null
+  if (!content || photo === undefined) return sendBack(person, formData, why)
   if (!(await updateContent(person, group.id, changed(content, formData)))) {
     return sendBack(person, formData, [NO_LONGER])
   }
+  if (photo) await setPagePhoto(person, group.id, photo)
   let place: GroupPlace = group
   let refused: string | null = null
   if (person.isAdmin) {
@@ -138,10 +143,34 @@ async function save(formData: FormData): Promise<GroupPlace> {
   return place
 }
 
+/**
+ * The photo that a form sent in `field` (rule 74): its bytes; null where it sent none; undefined
+ * for anything that is no JPEG, PNG or WebP of 1 MB at most, which `why` says.
+ */
+async function readPhoto(
+  field: FormDataEntryValue | null,
+  why: string[],
+): Promise<Uint8Array<ArrayBuffer> | null | undefined> {
+  const bytes = await readPicture(field)
+  if (bytes !== null && bytes !== 'large') return bytes
+  if (bytes === null && !(field instanceof Blob && field.size > 0)) return null
+  why.push('The photo was not saved: pick a JPEG, PNG or WebP of 1 MB at most.')
+  return undefined
+}
+
 /** Save: back to the page it manages, which shows what was saved (a project's, a team's). */
 export async function saveManage(formData: FormData): Promise<void> {
   const group = await save(formData)
   redirect(groupPath(group))
+}
+
+/** "Remove photo" (rule 74), below the photo: saves, then the page has none, back to Photo. */
+export async function removePhoto(formData: FormData): Promise<void> {
+  const saved = await save(formData)
+  const person = await requireInHub()
+  await setPagePhoto(person, oneLine(formData.get('group')), null)
+  revalidatePath('/', 'layout')
+  redirect(`${managePath(saved)}#photo`)
 }
 
 /**
