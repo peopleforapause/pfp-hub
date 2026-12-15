@@ -25,7 +25,7 @@ const form = (text: string) => {
 describe('whom it comes from', () => {
   it('is People for a Pause at the hub’s address, with replies to the admin’s own (Spec 14)', () => {
     expect(senderOf({ email: 'matilda@example.org' })).toEqual({
-      from: 'People for a Pause <hello@peopleforapause.org>',
+      from: 'People for a Pause <hello@peopleforapause.net>',
       replyTo: 'matilda@example.org',
     })
   })
@@ -46,7 +46,7 @@ describe('whom it comes from', () => {
       'simon@evilpeopleforapause.net',
       'simon@peopleforapause.net.example',
     ]) {
-      expect(senderOf({ email }).from).toBe('People for a Pause <hello@peopleforapause.org>')
+      expect(senderOf({ email }).from).toBe('People for a Pause <hello@peopleforapause.net>')
     }
   })
 })
@@ -171,7 +171,7 @@ describe('the reply to a piece of feedback', () => {
     const [email] = outbox
     expect(email).toMatchObject({
       to: 'laura@example.org',
-      from: 'People for a Pause <hello@peopleforapause.org>',
+      from: 'People for a Pause <hello@peopleforapause.net>',
       replyTo: 'renee@example.org',
       subject: 'Your feedback on the volunteer hub',
       idempotencyKey: 'feedback-reply/a-key',

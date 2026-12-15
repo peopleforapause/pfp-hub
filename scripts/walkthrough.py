@@ -2141,7 +2141,7 @@ def manage_checks(w, state, path):
         # her, its subject, the hub's greeting above the field and her first name below it, which are no part of the
         # text, and below them the button and the line on the trial month; her own version off, as by default.
         expect(w.tid("page-head").locator("h1")).to_have_text("Welcome email")
-        expect(w.tid("email-from")).to_have_text("People for a Pause <hello@peopleforapause.org>")
+        expect(w.tid("email-from")).to_have_text("People for a Pause <hello@peopleforapause.net>")
         expect(w.tid("email-reply-to")).to_have_text("renee@seed.example")
         expect(w.tid("email-subject")).to_have_text(WELCOME_SUBJECT)
         shared = w.tid("welcome-shared")
@@ -2562,7 +2562,7 @@ class Walk:
         self.shots[0] += 1
         # Every page links the privacy page at its foot, and has the switch between light and dark in its top bar, left
         # of the profile's initials where there are any (Spec 21.1).
-        expect(self.tid("footer-privacy")).to_have_attribute("href", "https://peopleforapause.org/privacy/")
+        expect(self.tid("footer-privacy")).to_have_attribute("href", "https://peopleforapause.net/privacy/")
         expect(self.page.locator("header").get_by_test_id("theme-switch")).to_be_visible()
         expect(self.page.locator("footer").get_by_test_id("theme-switch")).to_have_count(0)
         if self.tid("me").count():
@@ -4591,7 +4591,7 @@ def story(browser, width, options, shots, errors, emails):
     expect(admin.tid("page-head")).to_contain_text("Accept Olivia Hartman")
     expect(admin.tid("applicant")).to_contain_text("olivia@seed.example")
     expect(admin.tid("answers")).to_contain_text("The march in Tulsa")
-    expect(admin.tid("email-from")).to_have_text("People for a Pause <hello@peopleforapause.org>")
+    expect(admin.tid("email-from")).to_have_text("People for a Pause <hello@peopleforapause.net>")
     expect(admin.tid("email-reply-to")).to_have_text("renee@seed.example")
     expect(admin.tid("email-subject")).to_have_text(WELCOME_SUBJECT)
     text = admin.tid("email-text")
@@ -4778,7 +4778,7 @@ def story(browser, width, options, shots, errors, emails):
     expect(admin.page).to_have_url(re.compile(r"/feedback/reply\?id="))
     expect(admin.tid("page-head")).to_contain_text("Reply to Theo Lindgren")
     expect(admin.tid("feedback-written")).to_have_text(sent)
-    expect(admin.tid("email-from")).to_have_text("People for a Pause <hello@peopleforapause.org>")
+    expect(admin.tid("email-from")).to_have_text("People for a Pause <hello@peopleforapause.net>")
     expect(admin.tid("email-subject")).to_have_text("Your feedback on the volunteer hub")
     expect(admin.tid("email-adds")).to_have_count(0)
     reply = admin.tid("email-text")
@@ -6735,7 +6735,7 @@ def run(browser, width, options):
     signed_out.shot("signed-out-direct-link")
     signed_out.goto("/join/seed-volunteer-form")
     expect(signed_out.tid("link-ended")).to_be_visible()
-    expect(signed_out.tid("link-ended-on")).to_have_attribute("href", "https://peopleforapause.org/join/")
+    expect(signed_out.tid("link-ended-on")).to_have_attribute("href", "https://peopleforapause.net/join/")
     signed_out.shot("signed-out-direct-link-ended")
     # A local group's invite link is no direct link: it lets nobody in, and leads whoever is signed out to sign in,
     # and back to it (rule 52).

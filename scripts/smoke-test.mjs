@@ -491,7 +491,7 @@ async function main() {
     acceptPage.status === 200 &&
       acceptPage.html.includes('Hi Smoke,\n\nOn behalf of the People for a Pause team') &&
       acceptPage.html.includes('Speak soon,\nAdmin</textarea>') &&
-      acceptPage.html.includes('People for a Pause &lt;hello@peopleforapause.org&gt;') &&
+      acceptPage.html.includes('People for a Pause &lt;hello@peopleforapause.net&gt;') &&
       acceptPage.html.includes('Accept and send') &&
       sql('select status from requests') === 'pending',
     acceptAt,
@@ -561,7 +561,7 @@ async function main() {
     'Feedback has "Reply by email", whose page opens with the greeting and the admin’s name',
     replyPage.status === 200 &&
       replyPage.html.includes('Hi Smoke,\n\n\n\nAdmin</textarea>') &&
-      replyPage.html.includes('People for a Pause &lt;hello@peopleforapause.org&gt;') &&
+      replyPage.html.includes('People for a Pause &lt;hello@peopleforapause.net&gt;') &&
       replyPage.html.includes('Smoke question'),
     replyAt,
   )
@@ -1118,7 +1118,7 @@ async function main() {
     'ended by an admin, it lets nobody in, and its page names the way in without it',
     ended.status === 303 &&
       endedPage.includes('This link no longer works.') &&
-      endedPage.includes('href="https://peopleforapause.org/join/"') &&
+      endedPage.includes('href="https://peopleforapause.net/join/"') &&
       !endedPage.includes('name="zip"'),
   )
   const late = await get(`/join/${token}`, { cookie: admin })

@@ -410,7 +410,7 @@ describe('the welcome of whoever an admin accepted into the hub', () => {
     expect(outbox).toHaveLength(1)
     expect(email).toMatchObject({
       to: person.email,
-      from: 'People for a Pause <hello@peopleforapause.org>',
+      from: 'People for a Pause <hello@peopleforapause.net>',
       replyTo: 'matilda@example.org',
       subject: 'You’re now a member of People for a Pause. Ready to get started?',
       // The key of that acceptance: sent again, Resend sends it once.
@@ -448,7 +448,7 @@ describe('the welcome of whoever an admin accepted into the hub', () => {
     const person = await createPerson({ standing: 'trial' })
     await tellOfAcceptance(acceptanceOf(person), admin, 'Hi,\n\nWelcome.')
     expect(outbox[0]).toMatchObject({
-      from: 'People for a Pause <hello@peopleforapause.org>',
+      from: 'People for a Pause <hello@peopleforapause.net>',
       replyTo: 'odd@example.org',
     })
   })

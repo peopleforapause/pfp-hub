@@ -979,7 +979,7 @@ describe('the welcome of an application to the hub, on the page of its Accept', 
     expect(welcomes()).toEqual([
       {
         to: applicant.email,
-        from: 'People for a Pause <hello@peopleforapause.org>',
+        from: 'People for a Pause <hello@peopleforapause.net>',
         replyTo: admin.email,
         subject: 'You’re now a member of People for a Pause. Ready to get started?',
       },
@@ -1188,7 +1188,7 @@ describe('the reply to a piece of feedback, by email', () => {
     expect(outbox).toMatchObject([
       {
         to: writer.email,
-        from: 'People for a Pause <hello@peopleforapause.org>',
+        from: 'People for a Pause <hello@peopleforapause.net>',
         replyTo: admin.email,
         subject: 'Your feedback on the volunteer hub',
         idempotencyKey: `feedback-reply/${key}`,

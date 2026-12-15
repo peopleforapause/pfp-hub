@@ -8,8 +8,11 @@ import { env } from './env'
 // Every email of the hub leaves through this module (Spec 2, 22): templates in emails/ are
 // rendered here and handed to one transport.
 
-/** Replies go to this address too, unless a mail names its own Reply-To; it forwards to Felix. */
-const ADDRESS = 'hello@peopleforapause.org'
+/**
+ * Replies go to this address too, unless a mail names its own Reply-To: the group hello@ of PFP's
+ * Google Workspace.
+ */
+const ADDRESS = 'hello@peopleforapause.net'
 export const FROM = `People for a Pause <${ADDRESS}>`
 
 /**
