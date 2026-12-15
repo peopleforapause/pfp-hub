@@ -24,7 +24,7 @@ import { eventOf, shownEvents, type GroupEvent } from './events'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { namesFor } from './profiles'
-import { canManage, editedBy, isAdmin, MANAGED, managedBy, SHOWN } from './rules'
+import { canManage, editedBy, isAdmin, MANAGED, managedBy, OWN_CONTENT, SHOWN } from './rules'
 
 // What Manage reads and writes (the project ",create hub v2", Spec 14.1): rule 10 for whoever
 // manages a group (its content), 45 and 46 for a project's tasks and their reports, 53 for a
@@ -73,6 +73,9 @@ const managedFields = {
   hidden: true,
   leadId: true,
   photo: PHOTO,
+  // Rule 67: the template it follows, and how many projects follow it.
+  follows: { select: { ...PLACE, name: true } },
+  _count: { select: { followers: true } },
   tasks: {
     orderBy: taskOrder,
     select: {
@@ -107,8 +110,10 @@ type ManagedRole = ManagedRow['roles'][number]
 
 export type ManagedGroup = Omit<
   ManagedRow,
-  'tasks' | 'roles' | 'managers' | 'requests' | 'photo'
+  'tasks' | 'roles' | 'managers' | 'requests' | 'photo' | '_count'
 > & {
+  /** Of a template, how many projects follow it (rule 67), which change as it changes. */
+  followers: number
   /**
    * Whether the person manages it (rules 10, 29 and 39); false for a local community's member,
    * who edits its description and resources alone (`editsAsMember`).
@@ -193,7 +198,7 @@ export async function getManaged(
     select: { ...managedFields, events: shownEvents(today) },
   })
   if (!group) return null
-  const { tasks, roles, events, managers: _managers, requests, photo, ...managed } = group
+  const { tasks, roles, events, managers: _managers, requests, photo, _count, ...managed } = group
   const manages = canManage(person, group)
   // Rule 71: a project's that runs and is no template, a team's.
   const hasEvents =
@@ -203,6 +208,7 @@ export async function getManaged(
   return {
     ...managed,
     manages,
+    followers: _count.followers,
     listing: requests.length > 0,
     listingByApplication: requests[0]?.byApplication ?? false,
     zip: manages ? managed.zip : null,
@@ -225,7 +231,8 @@ export async function getManaged(
         ? await removalOf(managed.id, inIt, tasks.length, roles.length)
         : null,
     inIt,
-    takesPhoto: takesPhoto(managed.kind),
+    // Of a project that follows a template, the template's (rule 67).
+    takesPhoto: takesPhoto(managed.kind) && managed.followsId === null,
     photo: photoPathOf(photo),
   }
 }
@@ -304,12 +311,18 @@ export async function updateContent(
   const ofMembers = Object.entries(data).every(
     ([field, value]) => value === undefined || (OF_MEMBERS as readonly string[]).includes(field),
   )
-  const where = { id: groupId, ...(ofMembers ? editedBy(person) : managedBy(person)) }
   // Given no field at all, Prisma writes nothing and counts nothing: the rule is asked alone.
   const isEmpty = Object.values(data).every((value) => value === undefined)
+  const where = {
+    id: groupId,
+    // What follows a template has the template's texts, which change there alone (rule 67).
+    ...(isEmpty ? {} : OWN_CONTENT),
+    ...(ofMembers ? editedBy(person) : managedBy(person)),
+  }
   const count = isEmpty
     ? await prisma.group.count({ where })
     : (await prisma.group.updateMany({ where, data })).count
+  if (count > 0 && !isEmpty) await syncFollowers(groupId)
   return count > 0
 }
 
@@ -358,9 +371,15 @@ export async function setJoining(
 export const isCode = (error: unknown, code: string) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === code
 
-// Rule 45: a project that runs and that the person manages, and a task of one.
+// Rule 45: a project that runs and that the person manages, whose tasks are its own (not the
+// template's it follows: rule 67), and a task of one.
 const managedProject = (person: Person) =>
-  ({ kind: 'project', ended: null, AND: [managedBy(person)] }) satisfies Prisma.GroupWhereInput
+  ({
+    kind: 'project',
+    ended: null,
+    ...OWN_CONTENT,
+    AND: [managedBy(person)],
+  }) satisfies Prisma.GroupWhereInput
 const managedTask = (person: Person, taskId: string) =>
   ({ id: taskId, group: managedProject(person) }) satisfies Prisma.TaskWhereInput
 
@@ -425,6 +444,7 @@ export async function addTask(
     })
   if (!added) return false
   await noteTask(person, added.id, 'given', people)
+  await syncFollowers(groupId)
   return true
 }
 
@@ -546,6 +566,7 @@ export async function updateTask(
     await noteTask(person, taskId, 'due_changed', kept)
   }
   if (!everyone && done === true && !found.done) await noteDone(person, taskId)
+  await syncFollowers(found.groupId)
   return { ...found.group, number: found.number }
 }
 
@@ -571,6 +592,7 @@ export async function moveTask(
         prisma.task.updateMany({ where: managedTask(person, id), data: { position } }),
       ),
     )
+    await syncFollowers(found.groupId)
   }
   return found.group
 }
@@ -585,7 +607,9 @@ export async function removeTask(person: Person, taskId: string): Promise<GroupP
   if (!found) return null
   await noteTask(person, taskId, 'removed')
   const { count } = await prisma.task.deleteMany({ where: managedTask(person, taskId) })
-  return count > 0 ? found.group : null
+  if (count === 0) return null
+  await syncFollowers(found.groupId)
+  return found.group
 }
 
 // Rule 53: a team that the person manages, and a role of one.
@@ -708,8 +732,8 @@ const UNNAMED: Record<GroupKind, string> = {
  * local group, a project joined by application) has it from its first moment, the admin who
  * adds it, who is a member with that, until they make a member its lead (`setLead`). A local
  * circle (a local community) is added with nobody in it, and anyone joins it with one click;
- * it gets the projects of the templates admins picked for new ones, with nobody in them
- * (`startCircleProjects`, rule 67). One of the same kind and name added within the last minute
+ * it gets the projects that follow the templates admins picked for new ones, with nobody in
+ * them until somebody joins it (`startCircleProjects`, rule 67). One of the same kind and name added within the last minute
  * is the same form sent twice: that one is returned. Null, adding nothing, for anybody else,
  * and for a name longer than a name may be (`NAME_MAX`). Nothing of it goes on Discord
  * (lib/kinds.ts, `carriesDiscord`).
@@ -746,7 +770,7 @@ export async function addGroup(
       select: { id: true, slug: true },
     }),
   )
-  if (kind === 'local_community') await startCircleProjects(id, null)
+  if (kind === 'local_community') await startCircleProjects(id)
   return { id, kind, slug, template: false }
 }
 
@@ -790,6 +814,7 @@ export const COPIED = {
   tasks: {
     orderBy: taskOrder,
     select: {
+      id: true,
       position: true,
       title: true,
       body: true,
@@ -800,8 +825,14 @@ export const COPIED = {
   },
 } satisfies Prisma.GroupSelect
 
-/** The part of a new project's row that it copies of its template (`COPIED`). */
-export function copyOf(template: Prisma.GroupGetPayload<{ select: typeof COPIED }>) {
+/**
+ * The part of a new project's row that it copies of its template (`COPIED`); with `follows`,
+ * each task names the template's that it follows (rule 67).
+ */
+export function copyOf(
+  template: Prisma.GroupGetPayload<{ select: typeof COPIED }>,
+  follows = false,
+) {
   const { kind, commitment, resources, photo, tasks } = template
   return {
     kind,
@@ -810,55 +841,156 @@ export function copyOf(template: Prisma.GroupGetPayload<{ select: typeof COPIED 
     // A copy of its own, which goes when the project's is replaced, and the template's stays.
     photo: photo ? { create: { id: newPhotoId(), ...photo } } : undefined,
     tasks: {
-      create: tasks.map(({ steps: own, ...task }) => ({ ...task, steps: { create: own } })),
+      create: tasks.map(({ id, steps: own, ...task }) => ({
+        ...task,
+        followsId: follows ? id : undefined,
+        steps: { create: own },
+      })),
     },
   }
 }
 
 /**
- * Rule 67: a new local community's projects: one made from each template that admins picked
- * on Advanced and that shows to everyone, by name, as "Create team project" makes one from it
- * (rule 33): its name and description, and what a copy takes (`COPIED`); the community's
- * project, unlisted, joined with one click by its members. `creatorId`, whoever created the
- * community, is its creator and a member; one that an admin added, which nobody is in, gets
- * them without a creator and with nobody in them. Nobody is emailed of them (rule 65: the
- * community's creator is its only member).
+ * Rule 67: a new local community's projects: one that follows each template that admins picked
+ * on Advanced and that shows to everyone, by name (`copyInto`). Nobody is emailed of them (rule
+ * 65 asks a creator, and they have none).
  */
-export async function startCircleProjects(communityId: string, creatorId: string | null) {
+export async function startCircleProjects(communityId: string) {
   const templates = await prisma.group.findMany({
     where: { kind: { in: [...PROJECTS] }, template: true, forNewCircles: true, ...SHOWN },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
     select: TEMPLATE_COPY,
   })
-  for (const template of templates) await copyInto(template, communityId, creatorId)
+  for (const template of templates) await copyInto(template, communityId)
 }
 
 /** What a team's project made from a template takes of it: its name and description, `COPIED`. */
-const TEMPLATE_COPY = { name: true, description: true, ...COPIED } satisfies Prisma.GroupSelect
+const TEMPLATE_COPY = {
+  id: true,
+  name: true,
+  description: true,
+  ...COPIED,
+} satisfies Prisma.GroupSelect
 
 /**
- * Rule 67: the team's project made from this template, at a free address: unlisted, joined with
- * one click by the team's members (rule 32), `creatorId` its creator and a member, or none.
+ * Rule 67: the team's project that follows this template, at a free address, as "Create team
+ * project" makes one from it (rule 33), and unlisted: without a creator, as admins alone manage
+ * it (rule 29), and with every member of the team in it, as whoever joins the team from then on
+ * is (the trigger `team_followers`).
  */
-function copyInto(
+async function copyInto(
   template: Prisma.GroupGetPayload<{ select: typeof TEMPLATE_COPY }>,
   teamId: string,
-  creatorId: string | null,
 ) {
+  const members = await prisma.membership.findMany({
+    where: { groupId: teamId, status: 'member' },
+    select: { userId: true },
+  })
   return createAtFreeAddress(template.kind, template.name, (slug) =>
     prisma.group.create({
       data: {
-        ...copyOf(template),
+        ...copyOf(template, true),
         name: template.name,
         slug,
         description: template.description,
-        creatorId,
         teamId,
-        memberships: creatorId ? { create: { userId: creatorId, status: 'member' } } : undefined,
+        followsId: template.id,
+        memberships: { create: members.map(({ userId }) => ({ userId, status: 'member' })) },
       },
       select: { id: true },
     }),
   )
+}
+
+/** What a project that follows a template takes of it as it changes (rule 67). */
+const FOLLOWED = {
+  name: true,
+  description: true,
+  commitment: true,
+  resources: true,
+  tasks: {
+    orderBy: taskOrder,
+    select: {
+      id: true,
+      position: true,
+      title: true,
+      body: true,
+      everyone: true,
+      several: true,
+      steps: { orderBy: taskStepOrder, select: { title: true } },
+    },
+  },
+} satisfies Prisma.GroupSelect
+
+/**
+ * Rule 67: brings every project that follows this group, a template, in step with it, each in a
+ * transaction of its own: its name, description, time and resources, and its tasks in the
+ * template's order, each by the template's task that it follows. A task it lacks is added; one
+ * whose template's task went goes, with who did it, and so does one that follows none. One that
+ * stays keeps what its own people did of it: who has it, done or not and where its result is,
+ * who has done it for themselves, and the ticks of the steps whose lines stayed (`stepsAfter`);
+ * made one for everyone, it is nobody's and not done, as rule 45 says. The hub's lines of a
+ * task given, taken off or removed are written of the template's alone, which nobody is in.
+ * Called after whatever changes a group's texts or tasks (its photo: `setPagePhoto`): of a
+ * group that nothing follows, it changes nothing.
+ */
+export async function syncFollowers(templateId: string): Promise<void> {
+  const followers = await prisma.group.findMany({
+    where: { followsId: templateId },
+    select: {
+      id: true,
+      tasks: {
+        select: {
+          id: true,
+          followsId: true,
+          everyone: true,
+          steps: { orderBy: taskStepOrder, select: { id: true, title: true } },
+          _count: { select: { people: true } },
+        },
+      },
+    },
+  })
+  if (followers.length === 0) return
+  const template = await prisma.group.findUnique({ where: { id: templateId }, select: FOLLOWED })
+  if (!template) return
+  const { tasks, ...texts } = template
+  const kept = tasks.map(({ id }) => id)
+  for (const follower of followers) {
+    const own = new Map(follower.tasks.map((task) => [task.followsId, task]))
+    await prisma.$transaction([
+      prisma.group.update({ where: { id: follower.id }, data: texts }),
+      prisma.task.deleteMany({
+        where: { groupId: follower.id, OR: [{ followsId: null }, { followsId: { notIn: kept } }] },
+      }),
+      ...tasks.map(({ id, steps, everyone, several, ...task }) => {
+        const lines = steps.map(({ title }) => title).join('\n')
+        const mine = own.get(id)
+        if (!mine) {
+          return prisma.task.create({
+            data: {
+              ...task,
+              everyone,
+              several,
+              groupId: follower.id,
+              followsId: id,
+              steps: { create: stepRows(lines) },
+            },
+          })
+        }
+        const becomes = everyone && !mine.everyone
+        return prisma.task.update({
+          where: { id: mine.id },
+          data: {
+            ...task,
+            everyone,
+            several: !everyone && (several || mine._count.people > 1),
+            steps: stepsAfter(mine.steps, lines),
+            ...(becomes && { people: { deleteMany: {} }, done: false }),
+          },
+        })
+      }),
+    ])
+  }
 }
 
 /** The local teams that `npm run copy-template` gives a template's project, in the hub's words. */
@@ -868,10 +1000,10 @@ export const TEAMS_OF = { circles: 'local_community', groups: 'local_group' } as
  * Rule 67: the local teams that were there before a template was picked get a project of it by
  * hand alone (`npm run copy-template`). Of the template at this address, hidden or not, each
  * team of this kind that is not hidden and has no project of the template's kind and name yet,
- * ended or not, gets one, as a circle that an admin added does: without a creator and with
- * nobody in it, so that nobody is emailed of it (rule 65 asks its creator). The template's name
- * and the teams that get one, by name; with `write` false, nothing is made, and the teams are
- * those that would get one. Null where no template stands at that address.
+ * ended or not, gets one that follows it, as a new circle does (`copyInto`), with the team's
+ * members in it; nobody is emailed of it. The template's name and the teams that get one, by
+ * name; with `write` false, nothing is made, and the teams are those that would get one. Null
+ * where no template stands at that address.
  */
 export async function copyTemplateToTeams(
   slug: string,
@@ -892,7 +1024,7 @@ export async function copyTemplateToTeams(
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
     select: { id: true, name: true },
   })
-  if (write) for (const team of teams) await copyInto(template, team.id, null)
+  if (write) for (const team of teams) await copyInto(template, team.id)
   return { template: template.name, teams: teams.map(({ name }) => name) }
 }
 

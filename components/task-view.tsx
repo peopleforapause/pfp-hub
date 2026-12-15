@@ -184,8 +184,10 @@ export function TaskView({
       <Crumb
         href={back ?? groupPath(project)}
         aside={
+          // Not of a project that follows a template, whose tasks are the template's (rule 67).
           project.canManage &&
-          runs && (
+          runs &&
+          !project.follows && (
             <Link href={taskFormPath(project, task.id)} className={button.tool} data-testid="edit">
               Edit
             </Link>

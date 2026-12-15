@@ -92,8 +92,14 @@ export function fieldsOf({
  */
 export const OF_MEMBERS = ['description', 'resources'] as const satisfies readonly ContentField[]
 
-/** The fields of a group's Manage for the person: all of them, or what a community's member edits. */
-export function editedFieldsOf(group: Shaped & { manages: boolean }): readonly ContentField[] {
+/**
+ * The fields of a group's Manage for the person: all of them, or what a community's member
+ * edits; none of a project that follows a template, whose are the template's (rule 67).
+ */
+export function editedFieldsOf(
+  group: Shaped & { manages: boolean; followsId?: string | null },
+): readonly ContentField[] {
+  if (group.followsId) return []
   const fields = fieldsOf(group)
   return group.manages ? fields : fields.filter((field) => isOfMembers(field))
 }

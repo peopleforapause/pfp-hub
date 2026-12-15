@@ -603,7 +603,8 @@ const countsIn = (me: string | Prisma.Sql) => Prisma.sql`(x.author_id <> ${me}
 
 /**
  * Of a group `g` and its team `t`, in SQL: its lead as rule 29 tells them its applications: its
- * lead; of a project without one, its creator, else its team's lead (but for whom no human let
+ * lead; of a project without one, its creator, else its team's lead, but of one that follows a
+ * template, which has none, nobody (rule 67; since 2026-12-15) (but for whom no human let
  * in, of whom rule 29 asks too, who has no messaging: rule 55). Every line of the hub's in its
  * channel counts for them, on "Everything else" where it does not mention them, but what they
  * did themselves (the vault's item "map the hub's triggers and notifications as a flowchart",
@@ -611,7 +612,7 @@ const countsIn = (me: string | Prisma.Sql) => Prisma.sql`(x.author_id <> ${me}
  */
 const LEAD = Prisma.sql`coalesce(g.lead_id, CASE WHEN g.kind IN (${Prisma.raw(
   PROJECTS.map((kind) => `'${kind}'`).join(', '),
-)}) THEN coalesce(g.creator_id, t.lead_id) END)`
+)}) AND g.follows_id IS NULL THEN coalesce(g.creator_id, t.lead_id) END)`
 
 /**
  * The lead (`LEAD`) of the group with this id, by id, where its channel is in their list
@@ -1573,6 +1574,7 @@ export async function groupMessaging(
     where: { AND: [{ id: groupId }, WITH_CHANNEL, visibleTo(person)] },
     select: {
       kind: true,
+      followsId: true,
       lead: { select: ASKED },
       creator: { select: ASKED },
       team: { select: { lead: { select: ASKED } } },
@@ -1583,8 +1585,9 @@ export async function groupMessaging(
   if ((await prisma.group.count({ where: { AND: [{ id: groupId }, reads(person)] } })) > 0) {
     return { opens: true, writes: false, asks: null }
   }
+  // Of a project that follows a template, nobody: admins alone manage it (rule 67).
   const named = isProject(group.kind)
-    ? (group.lead ?? group.creator ?? group.team?.lead ?? null)
+    ? (group.lead ?? (group.followsId ? null : (group.creator ?? group.team?.lead ?? null)))
     : group.lead
   return {
     opens: false,

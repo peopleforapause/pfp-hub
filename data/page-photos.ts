@@ -4,7 +4,7 @@ import { PROJECTS, TEAMS } from '@/lib/kinds'
 import { PICTURE_ID, pagePhotoPath, pictureType, type PictureType } from '@/lib/pictures'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { editedBy, inHub, visibleTo } from './rules'
+import { editedBy, inHub, OWN_CONTENT, visibleTo } from './rules'
 
 // The photo across the head of a project's or a team's page (rule 74): whoever edits its texts
 // uploads one in its Manage, in place of the one it had, or removes it; whoever may open the
@@ -44,9 +44,17 @@ export async function setPagePhoto(
   bytes: Uint8Array<ArrayBuffer> | null,
 ): Promise<boolean> {
   if (!inHub(person)) return false
-  const group = { id: groupId, kind: { in: [...WITH_PHOTO] }, AND: [editedBy(person)] }
+  // What follows a template has the template's photo, which changes there alone (rule 67).
+  const group = {
+    id: groupId,
+    kind: { in: [...WITH_PHOTO] },
+    ...OWN_CONTENT,
+    AND: [editedBy(person)],
+  }
   if (!bytes) {
-    return (await prisma.pagePhoto.deleteMany({ where: { group } })).count > 0
+    const { count } = await prisma.pagePhoto.deleteMany({ where: { group } })
+    if (count > 0) await toFollowers(groupId, null)
+    return count > 0
   }
   const type = pictureType(bytes)
   if (!type) return false
@@ -63,7 +71,30 @@ export async function setPagePhoto(
     }
     throw error
   }
+  await toFollowers(groupId, { bytes, type })
   return true
+}
+
+/**
+ * Rule 67: the projects that follow a template take its photo as it changes, each at a new
+ * address of its own; none where it has none.
+ */
+async function toFollowers(
+  templateId: string,
+  photo: { bytes: Uint8Array<ArrayBuffer>; type: string } | null,
+) {
+  const followers = await prisma.group.findMany({
+    where: { followsId: templateId },
+    select: { id: true },
+  })
+  for (const { id: groupId } of followers) {
+    if (!photo) {
+      await prisma.pagePhoto.deleteMany({ where: { groupId } })
+      continue
+    }
+    const row = { id: newPhotoId(), ...photo, createdAt: new Date() }
+    await prisma.pagePhoto.upsert({ where: { groupId }, create: { ...row, groupId }, update: row })
+  }
 }
 
 /**

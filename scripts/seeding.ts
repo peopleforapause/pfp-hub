@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { dropStored } from '@/data/files'
+import { syncFollowers } from '@/data/manage'
 import { noteSwitch } from '@/data/messages'
 import { newPhotoId } from '@/data/page-photos'
 import { prisma } from '@/data/prisma'
@@ -567,6 +568,16 @@ export async function seed(): Promise<void> {
         data: done.map((index) => ({ userId: people[key], taskId: created.tasks[index].id })),
       })
     }
+  }
+
+  // What follows a template takes its name, texts and tasks (rule 67), as Boise's project does.
+  for (const { slug, follows } of PROJECTS) {
+    if (!follows) continue
+    await prisma.group.update({
+      where: { id: projects[slug] },
+      data: { followsId: projects[follows] },
+    })
+    await syncFollowers(projects[follows])
   }
 
   // The conversations (the vault's project ",implement messaging in the hub", Spec 29): what

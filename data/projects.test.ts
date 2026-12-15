@@ -1461,7 +1461,7 @@ describe('rule 67: every new local circle gets a project of each template that a
     expect(await picked()).toEqual(['starter'])
   })
 
-  it('gives a circle created after it a project of each, its creator’s, and the circles before nothing', async () => {
+  it('gives a circle created after it a project that follows each, its members in it, and the circles before nothing', async () => {
     const before = await createCommunity(creator, { town: 'Boise', description: '' })
     await pickCircleTemplates(admin, { starter: true, table: true })
     // A template that is hidden after it was picked is no longer picked; one picked before it
@@ -1490,7 +1490,9 @@ describe('rule 67: every new local circle gets a project of each template that a
       commitment: 'About an hour',
       resources: 'The guide',
       templateLine: '',
-      creatorId: inTeam.id,
+      // It follows the template, which admins alone manage (since 2026-12-15).
+      creatorId: null,
+      followsId: starter.id,
       template: false,
       forNewCircles: false,
       listed: false,
@@ -1518,12 +1520,11 @@ describe('rule 67: every new local circle gets a project of each template that a
         steps: [{ title: 'Call the market', done: false }],
       },
     ])
-    // Its creator has them among their projects; whoever joins the circle joins them with a click.
+    // Its creator has them among their projects, and whoever joins the circle is in them.
     expect(slugs((await listProjects(inTeam)).yours)).toEqual(expect.arrayContaining(slugs(made)))
     expect(await createMembership(stranger.id, circle.id, 'member')).toBeTruthy()
-    expect(slugs((await listProjects(stranger)).yours)).toEqual([])
-    expect(await getProject(stranger, copy.slug)).toMatchObject({ membership: null, way: 'join' })
-    expect(await joinOpen(stranger, copy.slug)).not.toBeNull()
+    expect(slugs((await listProjects(stranger)).yours)).toEqual(expect.arrayContaining(slugs(made)))
+    expect(await getProject(stranger, copy.slug)).toMatchObject({ membership: 'member', way: null })
     // The same form sent twice makes nothing again.
     expect(await createCommunity(inTeam, { town: 'Tulsa', description: '' })).toMatchObject({
       created: false,
@@ -1566,16 +1567,21 @@ describe('rule 67: every new local circle gets a project of each template that a
     const would = await copyTemplateToTeams('starter', 'local_community', false)
     expect(would).toEqual({ template: name, teams: ['Boise circle', 'Tulsa circle'] })
     expect(await prisma.group.count({ where: { teamId: { in: [boise.id, tulsa.id] } } })).toBe(0)
-    // Written, each of them has one, as a circle an admin added gets it: nobody in it.
+    // Written, each of them has one that follows the template, with its members in it.
     expect(await copyTemplateToTeams('starter', 'local_community', true)).toEqual(would)
-    for (const team of [boise, tulsa]) {
+    for (const [team, members] of [
+      [boise, [creator.id]],
+      [tulsa, []],
+    ] as const) {
+      const [copy] = await copies(team.id)
+      expect(copy.memberships.map(({ userId }) => userId)).toEqual(members)
       expect(await copies(team.id)).toMatchObject([
         {
           name,
           kind: 'project',
           description: 'What a new circle does first.',
           creatorId: null,
-          memberships: [],
+          followsId: starter.id,
           template: false,
           hidden: false,
           listed: false,
@@ -1588,9 +1594,9 @@ describe('rule 67: every new local circle gets a project of each template that a
       'Read the guide',
       'Start a chat',
     ])
-    // Its members join it with one click; asked again, nobody gets a second.
+    // Its members are in it; asked again, nobody gets a second.
     const [copy] = await copies(boise.id)
-    expect(await getProject(creator, copy.slug)).toMatchObject({ membership: null, way: 'join' })
+    expect(await getProject(creator, copy.slug)).toMatchObject({ membership: 'member', way: null })
     expect(await copyTemplateToTeams('starter', 'local_community', true)).toEqual({
       template: name,
       teams: [],

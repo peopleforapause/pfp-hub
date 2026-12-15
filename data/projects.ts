@@ -79,7 +79,7 @@ type Team = { name: string; slug: string; kind: (typeof TEAMS)[number] }
 
 export type ProjectCard = Omit<
   Prisma.GroupGetPayload<{ select: typeof cardFields }>,
-  'leadId' | 'creatorId' | 'team' | 'managers'
+  'leadId' | 'creatorId' | 'followsId' | 'team' | 'managers'
 > & {
   team: Team | null
   /** The person's own status in it: a member (of a project nobody joins, whom it enrolls), or waiting. */
@@ -176,7 +176,7 @@ async function cardsOf(person: Person, where: Prisma.GroupWhereInput): Promise<P
   )
   return rows.map((row): ProjectCard => {
     const { memberships, requests, tasks, events, leadId, creatorId, team, ...rest } = row
-    const { managers: _managers, ...card } = rest
+    const { managers: _managers, followsId: _follows, ...card } = rest
     const status = statusIn(row, memberships)
     const membership = status === 'rejected' ? null : status
     const own = tasks.filter((task) => !task.everyone)
@@ -373,6 +373,8 @@ export type ProjectPage = ProjectCard &
      * vault's project ",get protest project template live on the hub", Spec 14.5).
      */
     template: boolean
+    /** It follows a template (rule 67), whose tasks nobody changes here. */
+    follows: boolean
     /** The address of the photo across the head of its page (rule 74); null for none. */
     photo: string | null
   }
@@ -393,9 +395,12 @@ export async function getProject(person: Person, slug: string): Promise<ProjectP
 
 async function pageOf(person: Person, row: PageRow, today: string): Promise<ProjectPage> {
   const { memberships, requests, tasks, events, team, managers, ...rest } = row
-  const { leadId, creatorId, teamId: _teamId, template, instructions, ...page } = rest
-  // Rule 29: who manages it, besides admins, as its members say it.
-  const managing = new Set([creatorId, team?.leadId, ...managers.map(({ userId }) => userId)])
+  const { leadId, creatorId, teamId: _teamId, template, instructions, followsId, ...page } = rest
+  // Rule 29: who manages it, besides admins, as its members say it; of one that follows a
+  // template, nobody (rule 67).
+  const managing = new Set(
+    followsId ? [] : [creatorId, team?.leadId, ...managers.map(({ userId }) => userId)],
+  )
   const managesOf = (id: string): Manages =>
     id === leadId ? 'lead' : managing.has(id) ? 'manager' : null
   const { discordChannelId: _channel, discordRoleId: _role, photo, ...shownPage } = page
@@ -512,6 +517,7 @@ async function pageOf(person: Person, row: PageRow, today: string): Promise<Proj
     invites: stands && creatorId === person.id,
     canEnd: manages && row.enrolls === null && !template && !row.ended,
     template,
+    follows: followsId !== null,
     photo: photoPathOf(photo),
   }
 }

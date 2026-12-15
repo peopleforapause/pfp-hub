@@ -246,6 +246,8 @@ PAGES = {
     "creator": [
         "/projects/t-shirts-and-stickers",
         "/manage/t-shirts-and-stickers",
+        "/projects/getting-started-boise",
+        "/projects/getting-started-boise/1",
         "/teams",
         "/teams/boise",
         "/manage/boise",
@@ -282,6 +284,8 @@ PAGES = {
         "/manage/talk-to-friends",
         "/manage/a-talk-for-churches-and-civic-clubs",
         "/manage/template-flyering",
+        "/manage/template-local-organizing",
+        "/manage/getting-started-boise",
         "/manage/boise",
         "/manage/comms",
         "/manage/comms/role",
@@ -1873,6 +1877,25 @@ def teams_checks(w, state, path):
             )
             # Rule 69: to whoever manages it, where nobody else in the hub lives near it, that nobody does.
             expect(w.tid("no-nearby")).to_have_text("No hub members within 30 miles who aren’t in the group yet.")
+    if state == "creator" and path == "/projects/getting-started-boise":
+        # Rule 67 (since 2026-12-15): Boise's project follows its template. Everyone in the circle is in it, and nobody
+        # manages it but admins: no Manage, no "Add a task", nobody listed as its manager.
+        expect(w.tid("members").locator("li")).to_have_count(2)
+        expect(w.tid("members")).not_to_contain_text("manager")
+        expect(w.tid("manage")).to_have_count(0)
+        expect(w.tid("add-task")).to_have_count(0)
+    if state == "creator" and path == "/projects/getting-started-boise/1":
+        expect(w.tid("edit")).to_have_count(0)
+    if state == "admin" and path == "/manage/getting-started-boise":
+        # Its texts and tasks are the template's, changed there: its Manage says so, and offers none of them.
+        expect(w.tid("follows")).to_have_text(
+            "This project follows the template Getting started with local organizing. Its texts and tasks change there."
+        )
+        expect(w.tid("follows").get_by_role("link")).to_have_attribute("href", "/manage/template-local-organizing")
+        expect(w.tid("manage-tasks")).to_have_count(0)
+        expect(w.tid("make-manager")).to_have_count(0)
+    if state == "admin" and path == "/manage/template-local-organizing":
+        expect(w.tid("followers")).to_have_text("1 project follows this template: what you change here changes there too.")
     if state == "admin" and path == "/teams/madison/roles/madison-treasurer":
         # Whoever manages the team has Edit, the role's form in Manage, which leads back here.
         expect(w.tid("holders")).to_have_text("Gloria Simmons")

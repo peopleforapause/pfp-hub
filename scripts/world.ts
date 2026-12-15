@@ -743,6 +743,11 @@ export type Project = {
   templateLine?: string
   /** A template that every new local circle gets a project of (rule 67). */
   forNewCircles?: true
+  /**
+   * The template it follows, by its address, whose name, texts and tasks it takes, as the one
+   * a local circle gets does (rule 67): what the entry says of them counts for nothing.
+   */
+  follows?: string
   ended?: 'done' | 'cancelled'
   enrolls?: 'everyone'
   hidden?: true
@@ -817,7 +822,7 @@ export const PROJECTS: readonly Project[] = [
     },
   },
   // The template that every local circle started from now on gets a project of (rule 67): the
-  // circles of the world are older, and have none.
+  // circles of the world are older, and only Boise has one, as `npm run copy-template` gives it.
   {
     slug: 'template-local-organizing',
     name: 'Getting started with local organizing',
@@ -843,6 +848,16 @@ export const PROJECTS: readonly Project[] = [
         body: '1. Open your community’s page in [Teams](/teams) and choose “Create team project”.\n2. Pick a template, like Flyering or Movie night. It brings the tasks and their how-tos.\n3. Split the tasks among you.',
       },
     ],
+  },
+  // Boise's, which follows that template (rule 67): its members are in it, and admins alone manage it.
+  {
+    slug: 'getting-started-boise',
+    name: 'Getting started with local organizing',
+    description: '',
+    time: '',
+    team: 'boise',
+    follows: 'template-local-organizing',
+    members: ['mei', 'emily'],
   },
   {
     slug: 'talk-to-friends',

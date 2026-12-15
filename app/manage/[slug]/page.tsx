@@ -46,7 +46,7 @@ import {
 } from '@/lib/format'
 import { keptFor, type Kept } from '@/lib/kept'
 import { hasLead, isProject, isTeam } from '@/lib/kinds'
-import { groupPath, profilePath, rolePath } from '@/lib/links'
+import { groupPath, managePath, profilePath, rolePath } from '@/lib/links'
 import { editedFieldsOf, projectSettingsOf } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
 import { SHARE } from '@/lib/projects'
@@ -190,18 +190,21 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   const settings: Record<string, string | number | boolean | null> = person.isAdmin
     ? { slug: group.slug, hidden: group.hidden, ...project }
     : {}
-  // A project's tasks change while it runs (rule 45).
-  const tasks = isProject(group.kind) && !group.ended ? group.tasks : null
+  // A project's tasks change while it runs (rule 45), but the template's of one that follows
+  // a template, which change there (rule 67).
+  const tasks = isProject(group.kind) && !group.ended && !group.follows ? group.tasks : null
   // A team's roles are whoever manages it's to change: not a local circle's members'
   // (rule 53).
   const roles = group.manages && isTeam(group.kind) ? group.roles : null
   // A project of its own is ended, and reopened (rule 35): not one nobody joins, nor a template.
   const ends = isProject(group.kind) && group.enrolls === null && !group.template
   // A project's member is made a manager (rule 29), but not who manages it already as its lead,
-  // its creator or its team's lead.
-  const heads = isProject(group.kind)
-    ? [group.leadId, group.creatorId, group.team?.leadId].filter((id) => typeof id === 'string')
-    : null
+  // its creator or its team's lead; nobody of one that follows a template, which admins alone
+  // manage.
+  const heads =
+    isProject(group.kind) && !group.follows
+      ? [group.leadId, group.creatorId, group.team?.leadId].filter((id) => typeof id === 'string')
+      : null
   // Admins add people to a team or a project that is not hidden and takes people, and whoever
   // manages a project to it (rule 51; to a project since 2026-12-04).
   const adds = members !== null && (await addsTo(person, group.id))
@@ -247,45 +250,72 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
             )
           ))}
 
-        <ContentBlocks
-          group={group}
-          fields={fields.filter((field) => !elsewhere.includes(field))}
-          kept={keptContent}
-          photo={
-            group.takesPhoto && (
-              <PhotoField
-                current={group.photo}
-                remove={
-                  <button
-                    formAction={removePhoto}
-                    className={`${button.tool} gap-2`}
-                    data-testid="remove-photo"
-                  >
-                    <Icon name="trash" />
-                    Remove photo
-                  </button>
-                }
-              />
-            )
-          }
-          between={group.events && <Events events={group.events} told={told} />}
-          share={
-            shared && (
-              <div className="group/share flex flex-col gap-5">
-                <Sharing group={group} person={person} kept={kept} />
-                {joins && (
-                  <JoiningChoice
-                    group={group}
-                    byApplication={group.listed ? group.byApplication : group.listingByApplication}
-                    waiting={waiting}
-                    toggled={person.isAdmin}
-                    kept={keptContent}
-                  />
-                )}
-              </div>
-            )
-          }
-        />
+        {/* Rule 67: the lines that Simon asked for (`CLAUDE.md`, rule 5; 2026-12-15: indicate
+            on the template's Manage that its projects follow it), and of such a project, whose
+            content its Manage does not offer, where that content is changed. */}
+        {group.followers > 0 && (
+          <p className="mb-5" data-testid="followers">
+            {group.followers === 1
+              ? '1 project follows this template: what you change here changes there too.'
+              : `${group.followers} projects follow this template: what you change here changes there too.`}
+          </p>
+        )}
+        {group.follows ? (
+          <>
+            <Block title="Content" testId="content">
+              <p data-testid="follows">
+                This project follows the template{' '}
+                <Link href={managePath(group.follows)} className={textLink}>
+                  {group.follows.name}
+                </Link>
+                . Its texts and tasks change there.
+              </p>
+            </Block>
+            {group.events && <Events events={group.events} told={told} />}
+          </>
+        ) : (
+          <ContentBlocks
+            group={group}
+            fields={fields.filter((field) => !elsewhere.includes(field))}
+            kept={keptContent}
+            photo={
+              group.takesPhoto && (
+                <PhotoField
+                  current={group.photo}
+                  remove={
+                    <button
+                      formAction={removePhoto}
+                      className={`${button.tool} gap-2`}
+                      data-testid="remove-photo"
+                    >
+                      <Icon name="trash" />
+                      Remove photo
+                    </button>
+                  }
+                />
+              )
+            }
+            between={group.events && <Events events={group.events} told={told} />}
+            share={
+              shared && (
+                <div className="group/share flex flex-col gap-5">
+                  <Sharing group={group} person={person} kept={kept} />
+                  {joins && (
+                    <JoiningChoice
+                      group={group}
+                      byApplication={
+                        group.listed ? group.byApplication : group.listingByApplication
+                      }
+                      waiting={waiting}
+                      toggled={person.isAdmin}
+                      kept={keptContent}
+                    />
+                  )}
+                </div>
+              )
+            }
+          />
+        )}
 
         {tasks && <Tasks tasks={tasks} template={group.template} />}
         {resourcesBelow && <ResourcesBlock group={group} kept={keptContent} />}

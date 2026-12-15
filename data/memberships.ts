@@ -33,7 +33,9 @@ import {
 // (Leave, at the foot of the group's page), and with the group in `removeGroup`; that of a
 // project that is made a template no more (since 2026-11-29: `updateSettings` of
 // data/manage.ts makes no template of a project that somebody is in, rule 47, where that
-// morning it ended every membership). After each the actions bring the person's Discord roles up
+// morning it ended every membership). Wherever a team's begins, the database begins its member's
+// in the team's projects that follow a template (the trigger `team_followers`; rule 67), and
+// `ending` ends those with it. After each the actions bring the person's Discord roles up
 // to date (lib/discord.ts). It also ends with the person (data/deletion.ts), whose Discord
 // roles are taken away before. A project nobody joins has no
 // memberships: whom it enrolls is in it (rule 7); an accepted vacancy makes nobody a member of
@@ -325,8 +327,8 @@ export async function addMember(
  * true), who then manages it as its creator does, or takes that back (false), from anybody,
  * themselves too (the vault's project ",get protest project template live on the hub", Spec
  * 20). False, changing nothing, for anybody else, for whoever is no member of it or manages it
- * already, for a team, and for a template, which nobody is in (rule 30). Whoever was made one
- * is then emailed (the caller's `tellOfPart`).
+ * already, for a team, for a template, which nobody is in (rule 30), and for a project that
+ * follows one (rule 67). Whoever was made one is then emailed (the caller's `tellOfPart`).
  */
 export async function setManager(
   person: Person,
@@ -343,7 +345,13 @@ export async function setManager(
     return count > 0
   }
   const member = await prisma.membership.count({
-    where: { userId, groupId, status: 'member', group: { ...project, template: false } },
+    // Nor of a project that follows a template, which admins alone manage (rules 29, 67).
+    where: {
+      userId,
+      groupId,
+      status: 'member',
+      group: { ...project, template: false, followsId: null },
+    },
   })
   if (member === 0) return false
   try {

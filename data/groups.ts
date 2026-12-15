@@ -188,8 +188,8 @@ export async function getGroup(person: Person, slug: string): Promise<GroupPage 
   })
   if (!group) return null
   const { instructions, resources, discordChannelId, _count, memberships, ...rest } = group
-  const { leadId, creatorId, team, managers, ...page } = rest
-  const managed = { kind: page.kind, leadId, creatorId, team, managers }
+  const { leadId, creatorId, followsId, team, managers, ...page } = rest
+  const managed = { kind: page.kind, leadId, creatorId, followsId, team, managers }
   const membership = statusIn(page, memberships)
   const manages = canManage(person, managed)
   return {

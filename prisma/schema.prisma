@@ -390,6 +390,14 @@ model Group {
   forNewCircles Boolean @default(false) @map("for_new_circles")
   /// How a project ended; none while it runs.
   ended         Ending?
+  /// Of a team's project made from a template for a new local circle, or by `npm run
+  /// copy-template` (rule 67; since 2026-12-15, Simon's ask): the template it follows. Its name,
+  /// description, time, resources, photo and tasks are the template's, which change with it
+  /// (`syncFollowers`, data/manage.ts) and nowhere else; admins alone manage it (rule 29); every
+  /// member of its team is a member of it (the trigger `team_followers`). None: its own.
+  followsId     String? @map("follows_id")
+  follows       Group?  @relation("Follows", fields: [followsId], references: [id], onDelete: SetNull)
+  followers     Group[] @relation("Follows")
 
   /// Left out of every list and page for whoever does not manage it, until it is ready.
   hidden  Boolean   @default(false)
@@ -424,6 +432,7 @@ model Group {
   photo        PagePhoto?
 
   @@index([teamId])
+  @@index([followsId])
   @@map("groups")
 }
 
@@ -465,9 +474,16 @@ model Task {
   /// Who has done it, of a task for everyone.
   progress TaskProgress[]
 
+  /// Of a task of a project that follows a template (`groups.follows_id`): the template's task
+  /// it follows. None once that task went, until `syncFollowers` removes it too.
+  followsId String? @map("follows_id")
+  follows   Task?   @relation("TaskFollows", fields: [followsId], references: [id], onDelete: SetNull)
+  followers Task[]  @relation("TaskFollows")
+
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([groupId, position])
+  @@index([followsId])
   @@map("tasks")
 }
 

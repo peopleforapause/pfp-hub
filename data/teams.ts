@@ -535,8 +535,9 @@ export type NewGroup = Prisma.GroupGetPayload<{ select: typeof NEW_GROUP }>
  * as they picked it or else theirs, at the ZIP code nearest
  * the town's point (lib/places.ts, `pointOfTown`; since 2026-11-29), and at their own ZIP code
  * where the Census has no place of that name in that state, a borough say (Spec 14.8; before
- * 2026-11-29 always at theirs). They are its creator and a member, and of the projects it
- * gets of the templates admins picked for new ones (`startCircleProjects`, rule 67). One of the
+ * 2026-11-29 always at theirs). They are its creator and a member, and a member of the
+ * projects it gets that follow the templates admins picked for new ones, which have no creator
+ * (`startCircleProjects`, rule 67). One of the
  * same name by the same person within the last minute is the same form sent twice: that one is
  * returned, as not `created`. Null, creating nothing, for whoever is not in the hub, and for a
  * town whose name would be longer than a name may be (`NAME_MAX` of lib/text.ts). The
@@ -574,7 +575,7 @@ export async function createCommunity(
       select: NEW_GROUP,
     }),
   )
-  await startCircleProjects(created.id, person.id)
+  await startCircleProjects(created.id)
   return { ...created, created: true }
 }
 

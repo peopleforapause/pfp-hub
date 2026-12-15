@@ -575,10 +575,10 @@ export function tabOf(project: { template: boolean }): Tab {
 
 /**
  * Whether the page has "Add a task": for whoever manages the project (Spec 14.1), while it runs,
- * as its Manage has its tasks (rule 45).
+ * as its Manage has its tasks (rule 45); not of one that follows a template (rule 67).
  */
 function addsTo(project: ProjectPage): boolean {
-  return project.canManage && !project.ended
+  return project.canManage && !project.ended && !project.follows
 }
 
 /**

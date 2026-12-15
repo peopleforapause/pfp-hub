@@ -63,7 +63,8 @@ import type { Person } from './people'
  *     the questions its apply page asks, a project's tasks (45), with all a task has, and its
  *     events (71); admins alone those of Get started, as they alone manage it. Nobody else
  *     changes any of it, but a local community's members its description, resources and events
- *     (39, 71), and a lead nothing of a group that is not theirs.
+ *     (39, 71), and a lead nothing of a group that is not theirs. A project that follows a
+ *     template (67) has the template's name, texts, photo and tasks, which nobody changes in it.
  * 11. Admins alone add a group to the hub, name or change its lead, change its page's address,
  *     hide it and show it again, and take it out of the hub. What has a lead (a national team,
  *     a local group, a project joined by application: lib/kinds.ts, `hasLead`) is added with
@@ -186,7 +187,8 @@ import type { Person } from './people'
  * Projects (data/projects.ts; Spec 12 and 14, P 14 to 16), tested in projects.test.ts:
  *
  * 29. A project is managed by its creator, by its team's lead, by the lead an admin named for
- *     it and by its managers, besides admins: where 4, 10, 13 and 19 say "the lead of a group",
+ *     it and by its managers, besides admins; one that follows a template (67) by admins
+ *     alone, and its members list nobody as managing it (since 2026-12-15, Simon's ask): where 4, 10, 13 and 19 say "the lead of a group",
  *     read for a project "whoever manages it". Whoever manages a project makes a member of it
  *     a manager, but in a template, which nobody is in (30), and takes that back; a manager
  *     manages it while they are a member (since 2026-11-28), and is emailed that they were
@@ -295,7 +297,7 @@ import type { Person } from './people'
  *     since 2026-12-10), and tick the steps of a task for people; one made a task for everyone
  *     is nobody's and not done. They move it up and down among the tasks (since 2026-11-28),
  *     and remove it, with who has done it. A member still claims a task and marks their own
- *     (36, 8).
+ *     (36, 8). Not in a project that follows a template (67): its tasks are the template's.
  * 46. Gone since 2026-12-10, with the reports of tasks for everyone (37): whoever managed a
  *     project read the reports its tasks got.
  * 47. Admins alone list a project for everyone and unlist it, give it its place among the
@@ -460,7 +462,8 @@ import type { Person } from './people'
  *     read at that moment (55 to 57), as their pages show it; nobody else's email is read by
  *     anybody, and whoever has no messaging is emailed nothing. Every line of the hub's in a
  *     channel counts as unread for whom its applications are told (29: its lead; of a project
- *     without one its creator, else its team's lead), but what they did themselves: on
+ *     without one its creator, else its team's lead; of one that follows a template (67)
+ *     nobody), but what they did themselves: on
  *     "Everything else" where it does not mention them (since 2026-12-08).
  * 62. What messaging adds to the hub's other pages (M 31, 2.3, 34; since 2026-11-30) is for
  *     whoever has messaging (55), and nobody else's: with the switch off they are as they were.
@@ -521,15 +524,19 @@ import type { Person } from './people'
  * 67. Admins alone pick, on Advanced, the templates that every new local community gets, of
  *     those that show to everyone (30): a hidden one they do not pick, and hiding one, or
  *     making it no template, takes it out. A local community created after that gets a
- *     project of its own made from each, as "Create team project" makes one from it (33): its
- *     name and description, time, resources and tasks, the community's project,
- *     unlisted, which its members join with one click (32). Whoever created the community is
- *     its creator and a member; one that an admin added, which nobody is in (11), gets them
- *     without a creator and with nobody in them. Nobody is emailed of them (65). The
- *     communities that were there before, and the local groups, get one by hand alone, from
- *     whoever administers the hub (`npm run copy-template`; since 2026-12-07): of one template,
- *     hidden or not, each of them that is not hidden and has no project of its kind and name
- *     yet, made as for a community an admin added.
+ *     project of its own made from each, which follows it (since 2026-12-15, Simon's ask): the
+ *     community's project, unlisted, without a creator, which only admins manage (29), with
+ *     the template's name and description, time, resources, photo and tasks, which change as
+ *     the template's change, every copy at once: a task added, changed, moved or removed there
+ *     is so in each, which keeps what its own people did of it (who has it, done, the result,
+ *     who has done it for themselves, the ticks of the steps whose lines stayed). Nobody
+ *     changes them in the copy (10, 45, 74). Every member of the community is a member of it,
+ *     whoever joins the community from then on too, at once, and nobody is emailed of it (65);
+ *     whoever leaves the community leaves it (38). The communities that were there before,
+ *     and the local groups, get one by hand alone, from whoever administers the hub (`npm run
+ *     copy-template`; since 2026-12-07): of one template, hidden or not, each of them that is
+ *     not hidden and has no project of its kind and name yet, made the same way. A template
+ *     that goes leaves its copies their own projects, as they were.
  *
  * Pictures in texts (data/pictures.ts; since 2026-12-07, Simon's ask), tested in
  * pictures.test.ts:
@@ -618,7 +625,8 @@ import type { Person } from './people'
  *     of 1 MB at most, one at a time. It is stored as it was sent, at an address nobody guesses,
  *     new with each upload, and names nobody; one that is replaced or removed is deleted, and
  *     so is one whose group goes. Whoever may open the page sees it (14, 22), nobody else. A
- *     project made from a template starts with a copy of the template's (33, 67).
+ *     project made from a template starts with a copy of the template's (33, 67); one that
+ *     follows a template has its photo, as it changes, and nobody changes it in the copy.
  *
  * The hub as a member sees it (lib/session.ts; the vault's item "let admins see the hub as a
  * member does", on Simon's feedback of 2026-12-14), tested in app/member-view.test.ts:
@@ -643,9 +651,10 @@ type Led = Pick<Group, 'leadId'>
 
 /**
  * What says who manages a group (rules 4, 29 and 39): its lead; of a project also its creator,
- * its team's lead and its managers. A local community has no lead: admins alone manage it.
+ * its team's lead and its managers, but of one that follows a template (67), admins alone. A
+ * local community has no lead: admins alone manage it.
  */
-export type Managed = Pick<Group, 'kind' | 'leadId' | 'creatorId'> & {
+export type Managed = Pick<Group, 'kind' | 'leadId' | 'creatorId' | 'followsId'> & {
   team: Led | null
   managers: { userId: string }[]
 }
@@ -658,6 +667,7 @@ export const MANAGED = {
   kind: true,
   leadId: true,
   creatorId: true,
+  followsId: true,
   team: { select: { leadId: true } },
   managers: { where: STILL_MEMBER, select: { userId: true } },
 } satisfies Prisma.GroupSelect
@@ -783,6 +793,12 @@ export const LEAVABLE = {
   enrolls: null,
 } satisfies Prisma.GroupWhereInput
 
+/**
+ * Rules 10, 45, 67 and 74: a group whose name, texts, photo and tasks are its own, to change: not
+ * a project that follows a template, whose are the template's.
+ */
+export const OWN_CONTENT = { followsId: null } satisfies Prisma.GroupWhereInput
+
 /** Rule 7: the project everyone signed in is a member of, without a membership: Get started. */
 export const FOR_EVERYONE = { enrolls: 'everyone' } satisfies Prisma.GroupWhereInput
 
@@ -800,12 +816,13 @@ export function statusIn(
 
 /**
  * Rules 4, 5, 10, 29 and 39: an admin, the group's lead, and of a project its creator, its
- * team's lead and its managers. A local community, which has no lead, admins alone.
+ * team's lead and its managers. A local community, which has no lead, and a project that follows
+ * a template (67), admins alone.
  */
 export function canManage(person: Person, group: Managed): boolean {
   if (!inHub(person)) return false
   if (person.isAdmin || group.leadId === person.id) return true
-  if (!isProject(group.kind)) return false
+  if (!isProject(group.kind) || group.followsId !== null) return false
   return (
     group.creatorId === person.id ||
     group.team?.leadId === person.id ||
@@ -821,6 +838,8 @@ export function managedBy(person: Person): Prisma.GroupWhereInput {
   if (!inHub(person)) return NOTHING
   if (person.isAdmin) return {}
   return {
+    // What follows a template, admins alone (rule 29); a team follows none.
+    followsId: null,
     OR: [
       { leadId: person.id },
       { kind: { in: [...PROJECTS] }, creatorId: person.id },
