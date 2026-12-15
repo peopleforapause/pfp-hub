@@ -82,39 +82,45 @@ async function shrink(file: File): Promise<Blob | null> {
 }
 
 /**
- * Puts the picture at `path` into the field as a paragraph of its own: after what is selected,
- * whose text stays, or at the top where nobody put the cursor into the field (`top`). The cursor
- * then stands after it, so that a second picture comes below the first.
+ * Puts `line` (a picture, or a video: components/video-button.tsx) into the field whose id is
+ * `id` as a paragraph of its own: after what is selected, whose text stays, or at the top where
+ * nobody put the cursor into the field (`top`). The cursor then stands after it, so that a second
+ * one comes below the first.
  */
-function insert(field: HTMLTextAreaElement, path: string, top: boolean) {
+export function insert(id: string, line: string, top: boolean) {
+  const field = document.getElementById(id)
+  if (!(field instanceof HTMLTextAreaElement)) return
   const at = top ? 0 : field.selectionEnd
   const before = field.value.slice(0, at).trimEnd()
   const after = field.value.slice(at).replace(/^\n+/, '')
-  const picture = `![](${path})`
-  field.value = [before, picture, after].filter(Boolean).join('\n\n')
-  const caret = (before ? before.length + 2 : 0) + picture.length
+  field.value = [before, line, after].filter(Boolean).join('\n\n')
+  const caret = (before ? before.length + 2 : 0) + line.length
   field.focus()
   field.setSelectionRange(caret, caret)
   field.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+/** Whether the field whose id is `id` has had the cursor: until then what is added goes at the top. */
+export function useTouched(id: string) {
+  const touched = useRef(false)
+  useEffect(() => {
+    const textarea = document.getElementById(id)
+    const mark = () => {
+      touched.current = true
+    }
+    textarea?.addEventListener('focus', mark)
+    return () => textarea?.removeEventListener('focus', mark)
+  }, [id])
+  return touched
 }
 
 /** For the field whose id is `field`. */
 export function PictureButton({ field }: { field: string }) {
   const scripts = useScripts()
   const file = useRef<HTMLInputElement>(null)
-  // Whether the field has had the cursor: until then a picture goes at the top.
-  const touched = useRef(false)
+  const touched = useTouched(field)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Refusal | null>(null)
-
-  useEffect(() => {
-    const textarea = document.getElementById(field)
-    const mark = () => {
-      touched.current = true
-    }
-    textarea?.addEventListener('focus', mark)
-    return () => textarea?.removeEventListener('focus', mark)
-  }, [field])
 
   if (!scripts) return null
 
@@ -133,8 +139,7 @@ export function PictureButton({ field }: { field: string }) {
         return setNotice('failed')
       }
       if ('refused' in answer) return setNotice(answer.refused)
-      const textarea = document.getElementById(field)
-      if (textarea instanceof HTMLTextAreaElement) insert(textarea, answer.path, !touched.current)
+      insert(field, `![](${answer.path})`, !touched.current)
     } finally {
       setBusy(false)
     }
@@ -142,6 +147,8 @@ export function PictureButton({ field }: { field: string }) {
 
   return (
     <>
+      {/* On a phone the label's row has no room for both buttons: they stand together below it. */}
+      <span className="basis-full sm:hidden" />
       <button
         type="button"
         onClick={() => file.current?.click()}

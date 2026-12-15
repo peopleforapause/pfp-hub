@@ -2,6 +2,7 @@ import { readBody } from './body'
 import { peerOf } from './client-ip'
 import { env } from './env'
 import { allow } from './rate-limit'
+import { PLAYER_SITES } from './videos'
 
 /**
  * The response header the policy goes out in. As `Content-Security-Policy-Report-Only` a
@@ -17,7 +18,8 @@ const REPORT_PATH = '/api/csp-report'
 /**
  * The Content-Security-Policy of a page (proxy.ts sends it with every page): what a browser
  * may load and run on it. Everything comes from the hub itself, forms post to the hub, and
- * nothing frames it. A script runs only if it carries this request's `nonce`, or was loaded by
+ * nothing frames it. It frames a page of the hub, and the players of the three sites of videos
+ * in texts (lib/videos.ts), which a page loads once somebody presses Play (components/video.tsx). A script runs only if it carries this request's `nonce`, or was loaded by
  * one that does ('strict-dynamic'): Next puts the nonce on its own scripts, and a script that
  * got into a page any other way does not run. No stylesheet but the hub's; `style` attributes
  * are let through, since a few elements size themselves with one (a text field's height, the
@@ -33,6 +35,7 @@ export function contentSecurityPolicy(nonce: string): string {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${development ? " 'unsafe-eval'" : ''}`,
     `style-src 'self'${development ? " 'unsafe-inline'" : ''}`,
     "style-src-attr 'unsafe-inline'",
+    `frame-src 'self' ${PLAYER_SITES.join(' ')}`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

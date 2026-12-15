@@ -6,6 +6,7 @@ import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
 import { PictureButton } from './picture-button'
 import { SizeCheck } from './size-check'
+import { VideoButton } from './video-button'
 import { PageHead } from './ui'
 
 // The pieces of the hub's forms: a card, labelled fields, a row of buttons. A form is a plain
@@ -275,7 +276,8 @@ function MarkdownHint() {
  * Several lines; it grows with its text where the browser can do that. `note` as above, or
  * a line the application names (P 11.3). `markdown`: its text is markdown, which the icon
  * beside its label says (`MarkdownHint`), and "Add a picture" at the label's end puts a picture
- * into it (components/picture-button.tsx; rule 68). `unlabelled`: the label is a screen reader's alone,
+ * into it (components/picture-button.tsx; rule 68), "Add a video" a video
+ * (components/video-button.tsx). `unlabelled`: the label is a screen reader's alone,
  * where what stands around the field says what it is (an email's text below its sender and
  * subject: components/email-draft.tsx).
  */
@@ -313,6 +315,7 @@ export function TextArea({
           </label>
           {markdown && <MarkdownHint />}
           {markdown && <PictureButton field={id} />}
+          {markdown && <VideoButton field={id} />}
         </div>
       )}
       {note && <Note of={name}>{note}</Note>}

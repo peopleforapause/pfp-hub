@@ -106,6 +106,54 @@ describe('Markdown', () => {
     ).toContain('<img src="/api/pictures/aPictureOfTheHub_12345" alt="Our rally" loading="lazy"/>')
   })
 
+  // The vault's item "let project and team leads add an onboarding video to their hub page".
+  it('shows a link to a video alone on its line as a card that loads nothing before Play', () => {
+    const out = html('[Our briefing](https://www.youtube.com/watch?v=udDZDFlZW8U&si=Ab12)')
+
+    // As the server sends it, and as it stays without scripts: a link that opens the video in a
+    // new tab, with its title and its service. No frame, no picture, nothing of YouTube's.
+    expect(out).toMatch(
+      /^<div class="prose"><a href="https:\/\/youtu.be\/udDZDFlZW8U" target="_blank" rel="noopener noreferrer" class="[^"]*" data-testid="video">/,
+    )
+    expect(out).toContain('<span class="sr-only">Play: </span>Our briefing</span>')
+    expect(out).toContain('</svg>YouTube<svg')
+    expect(out).not.toMatch(/<iframe|<img|youtube-nocookie|<p>/)
+    // A bare link has no title: the service's name says what it is.
+    const bare = html('https://www.loom.com/share/e5b8c04bca094dd8a5507925ab887002')
+    expect(bare).toMatch(/<span class="sr-only">Play: <\/span><svg[^]*?<\/svg>Loom<svg/)
+    expect(bare).not.toContain('data-testid="video-title"')
+    expect(html('www.youtube.com/watch?v=udDZDFlZW8U')).not.toContain('data-testid="video-title"')
+  })
+
+  it('splits a paragraph at a video’s line, and keeps its other lines and their breaks', () => {
+    const out = html(
+      'Watch this first:\nhttps://vimeo.com/76979871  \nThen *come* back.  \nAnd more.\n\nThe end.',
+    )
+
+    expect(out).toMatch(
+      /^<div class="prose"><p>Watch this first:<\/p><a href="https:\/\/vimeo.com\/76979871"[^]*<\/a><p>Then <em>come<\/em> back.<br\/>And more.<\/p><p>The end.<\/p><\/div>$/,
+    )
+  })
+
+  it('leaves every other link a link: within a line, in a list or a quote, and to any other site', () => {
+    for (const text of [
+      'See https://youtu.be/udDZDFlZW8U for more.',
+      '- https://youtu.be/udDZDFlZW8U',
+      '1. One\n\n   https://youtu.be/udDZDFlZW8U',
+      '> https://youtu.be/udDZDFlZW8U',
+      '| a |\n|---|\n| https://youtu.be/udDZDFlZW8U |',
+      '**[Bold](https://youtu.be/udDZDFlZW8U)**',
+      'https://drive.google.com/file/d/1AbCdEfGh/view',
+      'https://us02web.zoom.us/rec/share/AbCdEf',
+    ]) {
+      const out = html(text)
+      expect(out, text).not.toContain('data-testid="video"')
+      expect(out, text).toMatch(
+        /<a href="https:\/\/[^"]+" target="_blank" rel="noopener noreferrer">/,
+      )
+    }
+  })
+
   it('gives an element nothing a writer set: not what follows a code block’s language', () => {
     // The library makes attributes of <code> of these: a style of the writer's own on the
     // page, and with a lower-case `style` a page that fails to render.
@@ -140,7 +188,8 @@ describe('Markdown', () => {
   })
 
   it('carries no attribute but those it is known for, whatever the text', () => {
-    const known = /^(class|href|target|rel|start|type|checked|readOnly|style|src|alt|loading)$/
+    const known =
+      /^(class|href|target|rel|start|type|checked|readOnly|style|src|alt|loading|data-testid)$/
     const texts = [
       '# T {#id .class key=value}\n\n[a](https://example.org "title"){target=_self}',
       '```js {style="color:red"} onclick=alert(1)\nx\n```',
@@ -150,6 +199,7 @@ describe('Markdown', () => {
       '[x]: https://example.org "title"\n\n[x] and ![i](https://example.org/i.png "t")',
       '- [x] <input type="text" value="x">',
       '![a "b" onerror=alert(1)](/api/pictures/aPictureOfTheHub_12345 "t" style="x")',
+      '[a "b" onclick=x()](https://youtu.be/udDZDFlZW8U "t"){style="x"}',
     ]
     for (const text of texts) {
       // The icon after a link to the web is ours, not the text's.

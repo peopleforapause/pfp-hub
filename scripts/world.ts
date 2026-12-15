@@ -603,8 +603,10 @@ export const TEAMS: readonly Team[] = [
     slug: 'comms',
     name: 'Comms team',
     kind: 'national_team',
+    // A video of PauseAI's own as a paragraph of its own, with a title, as "Add a video" writes it:
+    // a player on the team's page (lib/videos.ts).
     description:
-      'We write and publish what People for a Pause says in public: social media, the newsletter, blog posts and pitches to reporters.\n\n### What we do\n\nA post on our accounts most days, the newsletter once a month, a blog post every few weeks, and answers to the reporters who write to us.\n\n### Who should apply\n\nPeople who write, edit, design or cut video and have two hours a week or more. You don’t need to have done it for a living. New team members start with short pieces that someone else edits.',
+      'We write and publish what People for a Pause says in public: social media, the newsletter, blog posts and pitches to reporters.\n\n[The why and how of a pause](https://youtu.be/udDZDFlZW8U)\n\n### What we do\n\nA post on our accounts most days, the newsletter once a month, a blog post every few weeks, and answers to the reporters who write to us.\n\n### Who should apply\n\nPeople who write, edit, design or cut video and have two hours a week or more. You don’t need to have done it for a living. New team members start with short pieces that someone else edits.',
     resources: docs('comms_handbook', 'posting_guide'),
     lead: 'diane',
     members: ['diane', 'caleb', 'laura'],
@@ -854,7 +856,8 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Talk to three friends',
         everyone: true,
-        body: `Think of three people you’ll see or call this week. Bring up your story with each, and ask what they make of it before you say what you think. ${doc('conversation_guide', 'The conversation guide')} has questions that help.\n\nIf one of them wants to do something, send them our signup link.`,
+        // A video's link typed alone on a line of a paragraph, without a title: a player there.
+        body: `Think of three people you’ll see or call this week. Bring up your story with each, and ask what they make of it before you say what you think. ${doc('conversation_guide', 'The conversation guide')} has questions that help.\n\nNot sure how to put it? This is how we explain it:\nhttps://youtu.be/ZHxJwv4TdJo\n\nIf one of them wants to do something, send them our signup link.`,
       },
       {
         title: 'Report back',

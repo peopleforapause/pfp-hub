@@ -53,6 +53,19 @@ describe('lineOf', () => {
     expect(lineOf(picture)).toBe('')
   })
 
+  it('passes a video’s line, which its page shows as a player', () => {
+    expect(lineOf('[Our briefing](https://youtu.be/udDZDFlZW8U)\n\nWe write and publish.')).toBe(
+      'We write and publish.',
+    )
+    expect(lineOf('Watch this first:\nhttps://vimeo.com/76979871\nThen come back.')).toBe(
+      'Watch this first:\nThen come back.',
+    )
+    // A link within a line is no player: its words stay.
+    expect(lineOf('See [the briefing](https://youtu.be/udDZDFlZW8U) first.')).toBe(
+      'See the briefing first.',
+    )
+  })
+
   it('reads a long text once, and gives no line of one that cannot be read', () => {
     const started = Date.now()
     expect(lineOf('[a]('.repeat(200_000))).toHaveLength(800_000)

@@ -32,7 +32,11 @@ describe('the Content-Security-Policy of a page', () => {
     expect(policy).toContain("base-uri 'none'")
     expect(policy).toContain('report-uri /api/csp-report')
     expect(policy).not.toContain('unsafe-eval')
-    expect(policy).not.toContain('http')
+    // No site but the hub, save the players of videos in texts, which a page frames on Play.
+    expect(directive(policy, 'frame-src')).toBe(
+      "frame-src 'self' https://www.youtube-nocookie.com https://www.loom.com https://player.vimeo.com",
+    )
+    expect(policy.replace(directive(policy, 'frame-src'), '')).not.toContain('http')
   })
 
   it('lets Next’s tooling evaluate code and write styles in development only', () => {

@@ -139,6 +139,7 @@ PAGES = {
         "/projects/get-started",
         "/projects/get-started/2",
         "/projects/talk-to-friends",
+        "/projects/talk-to-friends/2",
         "/teams",
         "/teams/new",
         "/teams/local",
@@ -460,6 +461,7 @@ def checks(w, state, path):
     announcements_checks(w, state, path)
     teams_checks(w, state, path)
     manage_checks(w, state, path)
+    videos_checks(w, state, path)
     if state == "admin" and path == "/direct-links":
         # Since 2026-12-04: what a direct link is, at the top.
         expect(w.tid("direct-links-about")).to_contain_text("without applying")
@@ -598,6 +600,74 @@ def names_check(w, email):
             assert not re.search(rf"\b{re.escape(last)}\b", html), f"{w.page.url} gives {email} {person['name']}"
         if person["discord"]:
             assert person["discord"] not in html, f"{w.page.url} gives {email} the Discord name {person['discord']}"
+
+
+# What answers for a video's player (lib/videos.ts) when somebody presses Play: the walkthrough asks no site of videos
+# for anything.
+PLAYER_STAND_IN = "<!doctype html><title>Player</title><body></body>"
+
+
+def videos_checks(w, state, path):
+    """Videos in texts (the vault's item "let project and team leads add an onboarding video to their hub page", Spec 1
+    to 3): a link to one alone on its line is a card, which loads nothing of the video's site before Play."""
+    if path == "/teams/comms":
+        # In the team's description, with its title, and the service's name.
+        expect(w.tid("video")).to_have_count(1)
+        expect(w.tid("video-title")).to_have_text("Play: The why and how of a pause")
+        expect(w.tid("video-service")).to_have_text("YouTube")
+        expect(w.page.locator("iframe")).to_have_count(0)
+    if state == "accepted" and path == "/projects/talk-to-friends/2":
+        # A link without a title, alone on its line in a task's how-to: the line before it stays a paragraph of its own.
+        expect(w.tid("video-title")).to_have_count(0)
+        expect(w.tid("video-service")).to_have_text("Play: YouTube")
+        expect(w.page.locator(".prose p", has_text="This is how we explain it:")).to_have_text(
+            "Not sure how to put it? This is how we explain it:"
+        )
+        expect(w.page.locator("iframe")).to_have_count(0)
+        # Play loads YouTube's player from youtube-nocookie.com in the card's place, started, in a sandbox, with the
+        # focus, and asks for it with the hub's origin as its referrer, which YouTube needs.
+        asked = []
+
+        def stand_in(route):
+            asked.append(route.request.header_value("referer"))
+            route.fulfill(status=200, content_type="text/html", body=PLAYER_STAND_IN)
+
+        w.page.route("https://www.youtube-nocookie.com/**", stand_in)
+        w.tid("video").click()
+        player = w.tid("video-player")
+        expect(player).to_have_attribute("src", "https://www.youtube-nocookie.com/embed/ZHxJwv4TdJo?autoplay=1&rel=0")
+        expect(player).to_have_attribute(
+            "sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation"
+        )
+        expect(player).to_have_attribute("allow", "autoplay; fullscreen; picture-in-picture; encrypted-media")
+        expect(player).to_be_focused()
+        expect(w.tid("video")).to_have_count(0)
+        w.page.wait_for_function("() => document.querySelector('iframe')?.contentDocument === null")
+        assert asked == [URL + "/"], f"the player was asked for with the referrer {asked}"
+        w.page.unroute("https://www.youtube-nocookie.com/**")
+        w.goto(path)
+    if state == "team-lead" and path == "/manage/community-engagement":
+        # "Add a video" beside "Add a picture": the link, and a title (optional), into the text as a paragraph of its
+        # own, at the top while nobody put the cursor in it, written as the video's own link. Enter adds; another
+        # link is refused.
+        field = w.page.locator("[data-field=description]")
+        text = field.locator("textarea")
+        before = text.input_value()
+        field.get_by_test_id("add-video").click()
+        link = field.get_by_test_id("video-link")
+        expect(link).to_be_focused()
+        link.fill("https://drive.google.com/file/d/1AbCdEfGh/view")
+        link.press("Enter")
+        expect(field.get_by_test_id("video-notice")).to_have_text(
+            "Not added: that’s no link to a video on YouTube, Loom or Vimeo."
+        )
+        link.fill("www.loom.com/share/e5b8c04bca094dd8a5507925ab887002?sid=0f136068")
+        field.get_by_test_id("video-title-field").fill("How we run a [welcome] call")
+        field.get_by_test_id("video-add").click()
+        expect(field.get_by_test_id("video-form")).to_have_count(0)
+        added = "[How we run a \\[welcome\\] call](https://www.loom.com/share/e5b8c04bca094dd8a5507925ab887002)"
+        expect(text).to_have_value(f"{added}\n\n{before}")
+        expect(w.page).to_have_url(URL + path)
 
 
 def messages_checks(w, state, path):

@@ -1,18 +1,21 @@
-import { compiler, type MarkdownToJSX } from 'markdown-to-jsx'
+import { compiler, RuleType, type MarkdownToJSX } from 'markdown-to-jsx'
 import Link from 'next/link'
 import { createElement, Fragment, type ReactNode } from 'react'
 import { webLink } from '@/lib/format'
 import { isHubPage } from '@/lib/links'
-import { READ_AS } from '@/lib/markdown'
+import { blank, linesOf, READ_AS, videoIn } from '@/lib/markdown'
 import { isPicturePath } from '@/lib/pictures'
 import { ExternalMark } from './ui'
+import { Video } from './video'
 
 // The texts of a stream, group or vacancy and of their steps are markdown (Spec 20), written
 // by leads and the core team in Manage. Rendered as elements, never as HTML: raw HTML in a
 // text stays text. Links go to the web (a new tab, marked), to a page of the hub, or to an
 // email address, and nowhere else. An image shows where it is a picture of the hub's (rule 68:
 // "Add a picture" beside the field put it there, lib/pictures.ts), from the hub itself as the
-// content security policy asks, and else its description stands instead. An element carries
+// content security policy asks, and else its description stands instead. A link to a video on
+// YouTube, Loom or Vimeo alone on its line is a player, which loads nothing before Play
+// (`reading`; lib/videos.ts). An element carries
 // nothing a writer could set but its children, a picture's address and description, and
 // whatever a text holds, its page is served.
 
@@ -88,10 +91,69 @@ const options: MarkdownToJSX.Options = {
   },
 }
 
+/**
+ * A paragraph with a line that is a link to a video (lib/markdown.ts, `videoIn`): its player
+ * stands there (components/video.tsx), and the lines around it stay paragraphs. Null where no
+ * line is one.
+ */
+function withVideos(
+  paragraph: MarkdownToJSX.ParagraphNode,
+  render: MarkdownToJSX.ASTRender,
+  state: MarkdownToJSX.State,
+): ReactNode {
+  const lines = linesOf(paragraph.children)
+  const videos = lines.map(videoIn)
+  if (!videos.some(Boolean)) return null
+  const shown: ReactNode[] = []
+  let words: MarkdownToJSX.ASTNode[] = []
+  const close = () => {
+    if (words.some((part) => !blank(part))) {
+      shown.push(<p key={shown.length}>{render(words, state)}</p>)
+    }
+    words = []
+  }
+  lines.forEach((line, index) => {
+    const video = videos[index]
+    if (!video) {
+      words.push(...line.parts, ...(line.end && !videos[index + 1] ? [line.end] : []))
+      return
+    }
+    close()
+    shown.push(<Video key={shown.length} {...video} />)
+  })
+  close()
+  return <Fragment key={state.key}>{shown}</Fragment>
+}
+
+/**
+ * How the text is read: as `options`, and a video shows as a player where its link stands alone
+ * on its line in a paragraph of the text itself. In a list, a table or a quote it stays a link,
+ * as it does on a card (lib/markdown.ts, `lineOf`), in an email and in Messages, which have their
+ * own readers. The library renders a part within the part around it, at once: `depth` counts
+ * where it is.
+ */
+function reading(): MarkdownToJSX.Options {
+  let depth = 0
+  return {
+    ...options,
+    renderRule(next, node, render, state) {
+      const top = depth === 0
+      depth++
+      try {
+        return (
+          (top && node.type === RuleType.paragraph && withVideos(node, render, state)) || next()
+        )
+      } finally {
+        depth--
+      }
+    },
+  }
+}
+
 export function Markdown({ children }: { children: string }) {
   let text: ReactNode
   try {
-    text = compiler(children, options)
+    text = compiler(children, reading())
   } catch (error) {
     // A text the library cannot read is shown as it was typed, and the page stays up.
     console.error('[markdown] could not render a text', error)
