@@ -1871,6 +1871,8 @@ def teams_checks(w, state, path):
                     re.compile("Ruth Lindqvist · Meeting host$"),
                 ]
             )
+            # Rule 69: to whoever manages it, where nobody else in the hub lives near it, that nobody does.
+            expect(w.tid("no-nearby")).to_have_text("No hub members within 30 miles who aren’t in the group yet.")
     if state == "admin" and path == "/teams/madison/roles/madison-treasurer":
         # Whoever manages the team has Edit, the role's form in Manage, which leads back here.
         expect(w.tid("holders")).to_have_text("Gloria Simmons")

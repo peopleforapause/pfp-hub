@@ -1024,7 +1024,7 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
 
 describe('rule 69: a local circle’s or a local group’s page lists, for its own people, who else in the hub lives near it (since 2026-12-09)', () => {
   const rows = (people: Awaited<ReturnType<typeof listNearby>>) =>
-    people.map(({ name, town, miles }) => `${name} · ${town} · ${miles}`)
+    people?.map(({ name, town, miles }) => `${name} · ${town} · ${miles}`)
 
   it('lists whoever is in the hub within 30 miles of its town area and not in it, nearest first, as the map does', async () => {
     await createPerson({ name: 'Tess Trial', zip: '28803', state: 'NC', standing: 'trial' })
@@ -1041,7 +1041,7 @@ describe('rule 69: a local circle’s or a local group’s page lists, for its o
       'Tess T. · Asheville, NC · 5',
       'Eve E. · North Carolina · 30',
     ])
-    expect(listed.every(({ messaging }) => messaging)).toBe(true)
+    expect(listed?.every(({ messaging }) => messaging)).toBe(true)
     // An admin, who manages it, reads it too, names whole, and never themself.
     const nearAdmin = await createPerson({ name: 'Nora Near', isAdmin: true, zip: '28806' })
     expect(rows(await listNearby(nearAdmin, community.slug))).toEqual([
@@ -1052,17 +1052,17 @@ describe('rule 69: a local circle’s or a local group’s page lists, for its o
   })
 
   it('lists them to whoever is in it or manages it alone, of a local group as of a circle', async () => {
-    // Whoever is not in it reads nobody there, living near it or having applied or not.
-    expect(await listNearby(neighbor, community.slug)).toEqual([])
-    expect(await listNearby(far, community.slug)).toEqual([])
-    expect(await listNearby(groupLead, community.slug)).toEqual([])
+    // Whoever is not in it reads nothing there, living near it or having applied or not.
+    expect(await listNearby(neighbor, community.slug)).toBeNull()
+    expect(await listNearby(far, community.slug)).toBeNull()
+    expect(await listNearby(groupLead, community.slug)).toBeNull()
     // A local group: its lead and its members, and nobody else.
     expect(await setLead(admin, community.id, member.id)).toBe(true)
     expect(rows(await listNearby(member, community.slug))).toEqual(['Neighbor · Asheville, NC · 5'])
     expect(rows(await listNearby(creator, community.slug))).toEqual([
       'Neighbor · Asheville, NC · 5',
     ])
-    expect(await listNearby(neighbor, community.slug)).toEqual([])
+    expect(await listNearby(neighbor, community.slug)).toBeNull()
     // A lead who is no member of it manages it all the same.
     await prisma.membership.deleteMany({ where: { userId: member.id, groupId: community.id } })
     expect(rows(await listNearby(member, community.slug))).toEqual(['Neighbor · Asheville, NC · 5'])
@@ -1078,17 +1078,23 @@ describe('rule 69: a local circle’s or a local group’s page lists, for its o
     )
   })
 
+  it('says to its own people that nobody is near it, as an empty list', async () => {
+    await createMembership(neighbor.id, community.id, 'member')
+    expect(await listNearby(member, community.slug)).toEqual([])
+    expect(await listNearby(admin, community.slug)).toEqual([])
+  })
+
   it('lists nobody of a national team, a hidden team or one without a place, nor to whoever is not in the hub', async () => {
-    expect(await listNearby(teamLead, comms.slug)).toEqual([])
+    expect(await listNearby(teamLead, comms.slug)).toBeNull()
     const outside = await createPerson({ standing: 'signed_up', zip: '28806', state: 'NC' })
     await createMembership(outside.id, community.id, 'member')
-    expect(await listNearby(outside, community.slug)).toEqual([])
+    expect(await listNearby(outside, community.slug)).toBeNull()
     await prisma.group.update({ where: { id: community.id }, data: { hidden: true } })
-    expect(await listNearby(member, community.slug)).toEqual([])
+    expect(await listNearby(member, community.slug)).toBeNull()
     // Without a ZIP code it stands at its town's point (rule 54); with neither, nowhere.
     await prisma.group.update({ where: { id: community.id }, data: { hidden: false, zip: null } })
     expect(rows(await listNearby(member, community.slug))).toEqual(['Neighbor · Asheville, NC · 5'])
     await prisma.group.update({ where: { id: community.id }, data: { place: '' } })
-    expect(await listNearby(member, community.slug)).toEqual([])
+    expect(await listNearby(member, community.slug)).toBeNull()
   })
 })

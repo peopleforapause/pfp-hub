@@ -360,11 +360,12 @@ export type NearbyPerson = {
  * Rule 69: who else is in the hub with a ZIP code on the map within `NEARBY_MILES` of where a
  * local circle or a local group stands, as the map measures it (rule 54: `milesWithin`, from
  * where data/map.ts places the team, `spotOfGroup`), and is not in it, nearest first, then by
- * name: for whoever is in it or manages it, to invite them. Empty for anybody else, for a team
- * they may not see, for a national team, and for a team without a place.
+ * name: for whoever is in it or manages it, to invite them, empty where nobody is. Null for
+ * anybody else, for a team they may not see, for a national team, and for a team without a
+ * place.
  */
-export async function listNearby(person: Person, slug: string): Promise<NearbyPerson[]> {
-  if (!inHub(person)) return []
+export async function listNearby(person: Person, slug: string): Promise<NearbyPerson[] | null> {
+  if (!inHub(person)) return null
   const team = await prisma.group.findFirst({
     where: { slug, kind: { in: ['local_community', 'local_group'] }, AND: [visibleTo(person)] },
     select: {
@@ -375,9 +376,9 @@ export async function listNearby(person: Person, slug: string): Promise<NearbyPe
       memberships: { where: { userId: person.id, status: 'member' }, select: { id: true } },
     },
   })
-  if (!team || (team.memberships.length === 0 && !canManage(person, team))) return []
+  if (!team || (team.memberships.length === 0 && !canManage(person, team))) return null
   const at = spotOfGroup(team.place, team.zip)?.spot
-  if (!at) return []
+  if (!at) return null
   const [people, names] = await Promise.all([
     prisma.user.findMany({
       where: {

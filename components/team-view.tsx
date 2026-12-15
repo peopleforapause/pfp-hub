@@ -14,6 +14,7 @@ import {
   dmPath,
   groupPath,
   managePath,
+  NEARBY_MILES,
   profilePath,
   rolePath,
   teamProjectPath,
@@ -206,7 +207,7 @@ export function TeamView({
   discord,
   told,
   messaging = null,
-  nearby = [],
+  nearby = null,
   hello = false,
 }: {
   person: Person
@@ -218,8 +219,11 @@ export function TeamView({
   told?: string | string[]
   /** What the page offers of its channel (data/messages.ts, `groupMessaging`). */
   messaging?: GroupMessaging | null
-  /** Of a local circle or a local group, for its own people: who else in the hub lives near it (rule 69). */
-  nearby?: NearbyPerson[]
+  /**
+   * Of a local circle or a local group, for its own people: who else in the hub lives near it
+   * (rule 69), empty where nobody does; null for anybody else.
+   */
+  nearby?: NearbyPerson[] | null
   /** Of a local circle, whether it was just started or joined (its hello box), from the query. */
   hello?: boolean
 }) {
@@ -387,17 +391,26 @@ export function TeamView({
         )}
       </Block>
 
-      {nearby.length > 0 && (
+      {nearby && (
         <Block title="Hub members nearby" testId="nearby">
-          <PersonList
-            people={nearby.slice(0, NEARBY_SHOWN).map(({ id, name, town, miles, messaging }) => ({
-              id,
-              name,
-              href: profilePath(id),
-              note: [town, `${miles} mi`].filter(Boolean).join(' · '),
-              dm: messaging ? dmPath(id) : null,
-            }))}
-          />
+          {nearby.length === 0 ? (
+            // Simon's ask (2026-12-15): the starter project's task "Message hub members nearby"
+            // sends its people here, who should find that nobody is, not a page without it.
+            <Empty testId="no-nearby">
+              No hub members within {NEARBY_MILES} miles who aren’t in the{' '}
+              {team.kind === 'local_group' ? 'group' : 'circle'} yet.
+            </Empty>
+          ) : (
+            <PersonList
+              people={nearby.slice(0, NEARBY_SHOWN).map(({ id, name, town, miles, messaging }) => ({
+                id,
+                name,
+                href: profilePath(id),
+                note: [town, `${miles} mi`].filter(Boolean).join(' · '),
+                dm: messaging ? dmPath(id) : null,
+              }))}
+            />
+          )}
           {nearby.length > NEARBY_SHOWN && !team.hidden && (
             <SmallLinks>
               <Link

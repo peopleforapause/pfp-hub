@@ -549,7 +549,8 @@ import type { Person } from './people'
  *     (40) who else is in the hub with a ZIP code on the map within `NEARBY_MILES` of where it
  *     stands (as 54 places it and measures) and is not in it, nearest it first, as the map's lists of
  *     people show them (6, 54): by name, with their town and their miles in steps of 5, and
- *     "Message" where both have messaging (57), to invite them by hand: the hub emails nobody
+ *     "Message" where both have messaging (57), to invite them by hand, and where nobody is, that
+ *     nobody is (since 2026-12-15, Simon's ask): the hub emails nobody
  *     of a local group established near them (until 2026-12-09 it did, once per group, as
  *     rule 64). Never the reader themself; nobody else reads it there, whom the map shows who
  *     lives near a place (54); nobody of a national team, nor of a team without a place.
