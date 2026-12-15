@@ -13,9 +13,11 @@ import {
 } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { Crumb } from '@/components/crumb'
+import { StarterLines } from '@/components/starter-lines'
 import { button, MarkdownLink, PageHead, quietAction } from '@/components/ui'
 import { getManaged, type ManagedGroup } from '@/data/manage'
 import { listMembers } from '@/data/memberships'
+import { starterOf } from '@/data/projects'
 import { keptFor } from '@/lib/kept'
 import { isProject } from '@/lib/kinds'
 import { groupPath, managePath } from '@/lib/links'
@@ -105,6 +107,7 @@ export default async function TaskFormPage({
     <HubFrame person={person}>
       <Crumb href={back}>{fromPage ? group.name : 'Manage'}</Crumb>
       <PageHead title={task ? task.title : 'New task'} />
+      <StarterLines starter={starterOf(group)} />
       <FormCard action={saveTask} kept={kept} testId="task-form">
         <input type="hidden" name="group" value={group.id} />
         {task && <input type="hidden" name="task" value={task.id} />}

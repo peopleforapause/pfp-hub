@@ -570,12 +570,13 @@ export async function seed(): Promise<void> {
     }
   }
 
-  // What follows a template takes its name, texts and tasks (rule 67), as Boise's project does.
+  // What follows a template takes its name, texts and tasks (rule 67), as Boise's project does,
+  // its circle's starter project, which everyone who joins the circle is in.
   for (const { slug, follows } of PROJECTS) {
     if (!follows) continue
     await prisma.group.update({
       where: { id: projects[slug] },
-      data: { followsId: projects[follows] },
+      data: { followsId: projects[follows], starter: true },
     })
     await syncFollowers(projects[follows])
   }

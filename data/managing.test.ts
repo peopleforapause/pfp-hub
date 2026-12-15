@@ -784,6 +784,17 @@ describe('rule 48: admins alone make a local community a local group', () => {
 
   it('makes it a local group with the lead it names, on Accept: the same members, joined with one click', async () => {
     await asked()
+    // Rule 67: a template picked for new local groups, hidden from volunteers (since 2026-12-15).
+    await createGroup({
+      kind: 'project',
+      byApplication: false,
+      listed: false,
+      template: true,
+      hidden: true,
+      forNewGroups: true,
+      name: 'First steps in your group',
+      slug: 'group-start',
+    })
     const { id } = await requestOf('local_group', community)
     const decision = await decideGroupRequest(admin, id, 'accepted')
     expect(decision).toMatchObject({
@@ -801,6 +812,14 @@ describe('rule 48: admins alone make a local community a local group', () => {
       leadId: neighbor.id,
     })
     expect(await getTeam(neighbor, 'asheville')).toMatchObject({ access: 'lead', canManage: true })
+    // It gets its own project of the template, with every member in it, which its lead manages.
+    const own = await prisma.group.findFirstOrThrow({
+      where: { teamId: community.id, starter: true },
+      include: { memberships: true },
+    })
+    expect(own).toMatchObject({ name: 'First steps in your group', followsId: null, ended: null })
+    expect(own.memberships).toHaveLength(3)
+    expect(await getProject(neighbor, own.slug)).toMatchObject({ canManage: true })
     // Its members stay team members, and its creator manages it no more (rule 39).
     expect(await getTeam(founder, 'asheville')).toMatchObject({
       access: 'member',

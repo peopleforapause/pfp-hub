@@ -12,7 +12,7 @@ import {
   updateTask,
 } from './manage'
 import { joinOpen, leave, setManager } from './memberships'
-import { countUnread, groupMessaging, noteSwitch } from './messages'
+import { groupMessaging, noteSwitch } from './messages'
 import { setPagePhoto } from './page-photos'
 import type { Person } from './people'
 import { prisma } from './prisma'
@@ -124,26 +124,71 @@ describe('rule 67: a local team’s project of a template follows it (since 2026
     expect(await getProject(other, copy.slug)).toMatchObject({ membership: 'member' })
   })
 
-  it('is managed by admins alone, lists nobody as managing it, and keeps the lead of a local group out', async () => {
+  it('is managed by admins alone, and lists nobody as managing it', async () => {
     const circle = (await createCommunity(founder, { town: 'Asheville', description: '' }))!
     const copy = await followerOf(circle.id)
+    expect(copy.starter).toBe(true)
     expect(await getProject(founder, copy.slug)).toMatchObject({ canManage: false })
     expect(await getManaged(founder, { slug: copy.slug })).toBeNull()
     expect(await getProject(admin, copy.slug)).toMatchObject({ canManage: true })
-    // A local group's lead manages its other projects, and not this one.
-    expect(await setLead(admin, circle.id, founder.id)).toBe(true)
-    expect(await getProject(founder, copy.slug)).toMatchObject({ canManage: false })
     const page = await getProject(admin, copy.slug)
     expect(page?.members?.map(({ manages }) => manages)).toEqual([null])
     // Nobody is made its manager.
     expect(await setManager(admin, copy.id, founder.id, true)).toBe(false)
-    // Nor does messaging treat the group's lead as its lead: its lines count for them as for any
-    // member, and whoever is outside it has nobody to ask about it.
+    // Nor does messaging treat anybody as its lead: whoever is outside it has nobody to ask.
     await noteSwitch()
-    expect(await joinOpen(joiner, circle.slug)).not.toBeNull()
-    expect(await countUnread(founder)).toBe(1)
     expect(await groupMessaging(other, copy.id)).toMatchObject({ opens: false, asks: null })
-    expect(await groupMessaging(other, circle.id)).toMatchObject({ asks: { id: founder.id } })
+  })
+
+  it('ends as done and follows nothing once its circle becomes a local group, which gets its own (since 2026-12-15)', async () => {
+    await createGroup({
+      kind: 'project',
+      byApplication: false,
+      listed: false,
+      template: true,
+      hidden: true,
+      forNewGroups: true,
+      name: 'First steps in your group',
+      slug: 'group-starter',
+      tasks: { create: [{ position: 1, title: 'Plan an event', everyone: true }] },
+    })
+    const circle = (await createCommunity(founder, { town: 'Asheville', description: '' }))!
+    const copy = await followerOf(circle.id)
+    expect(await setLead(admin, circle.id, founder.id)).toBe(true)
+    const ended = await prisma.group.findUniqueOrThrow({
+      where: { id: copy.id },
+      include: { tasks: true },
+    })
+    expect(ended).toMatchObject({ ended: 'done', followsId: null, starter: false })
+    expect(ended.tasks.map(({ followsId }) => followsId)).toEqual([null, null, null])
+    // The group's own: made from the template for new groups, which its lead changes, and which
+    // the template's changes reach no more than they reach the circle's that ended.
+    const own = await prisma.group.findFirstOrThrow({
+      where: { teamId: circle.id, starter: true },
+      include: { tasks: true, memberships: true },
+    })
+    expect(own).toMatchObject({
+      name: 'First steps in your group',
+      followsId: null,
+      creatorId: null,
+      template: false,
+      hidden: false,
+      ended: null,
+    })
+    expect(own.tasks.map(({ title, followsId }) => [title, followsId])).toEqual([
+      ['Plan an event', null],
+    ])
+    expect(own.memberships.map(({ userId }) => userId)).toEqual([founder.id])
+    expect(await getProject(founder, own.slug)).toMatchObject({ canManage: true, follows: false })
+    expect(await addTask(founder, own.id, { title: 'Our own step', body: '' })).toBe(true)
+    expect(await addTask(admin, starter.id, { title: 'New for circles', body: '' })).toBe(true)
+    expect(titles(await prisma.task.findMany({ where: { groupId: copy.id } }))).not.toContain(
+      'New for circles',
+    )
+    // Whoever joins the group is in its own, and not in the circle's that ended.
+    expect(await joinOpen(joiner, circle.slug)).not.toBeNull()
+    expect(await getProject(joiner, own.slug)).toMatchObject({ membership: 'member' })
+    expect(await getProject(joiner, copy.slug)).toMatchObject({ membership: null })
   })
 
   it('changes nothing of its texts, tasks or photo in it, by admins neither: its members do their tasks', async () => {
@@ -256,9 +301,12 @@ describe('rule 67: a local team’s project of a template follows it (since 2026
       ['Message people nearby', null],
       ['Invite friends', null],
     ])
-    // Its own again: whoever is in the circle joins no more of it by joining.
+    // Its own again, it stays the circle's starter project: whoever joins the circle is in it.
     await joinOpen(joiner, circle.slug)
-    expect(await getProject(joiner, copy.slug)).toMatchObject({ membership: null, follows: false })
+    expect(await getProject(joiner, copy.slug)).toMatchObject({
+      membership: 'member',
+      follows: false,
+    })
   })
 
   it('is what `npm run copy-template` gives the teams that were there before, with their members in it', async () => {
@@ -276,11 +324,16 @@ describe('rule 67: a local team’s project of a template follows it (since 2026
       template: 'First steps in your circle',
       teams: ['Ithaca for a Pause'],
     })
-    const copy = await followerOf(team.id)
-    expect(copy.creatorId).toBeNull()
+    // A local group's is its own (since 2026-12-15): it follows nothing, and its lead manages it.
+    const copy = await prisma.group.findFirstOrThrow({
+      where: { teamId: team.id, starter: true },
+      include: { memberships: true, tasks: true },
+    })
+    expect(copy).toMatchObject({ creatorId: null, followsId: null })
+    expect(copy.tasks.every(({ followsId }) => followsId === null)).toBe(true)
     expect(copy.memberships.map(({ userId }) => userId).sort()).toEqual(
       [founder.id, joiner.id].sort(),
     )
-    expect(await getProject(founder, copy.slug)).toMatchObject({ canManage: false })
+    expect(await getProject(founder, copy.slug)).toMatchObject({ canManage: true })
   })
 })

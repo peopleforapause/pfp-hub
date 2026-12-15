@@ -26,7 +26,6 @@ import {
   isAdmin,
   MANAGED,
   managedBy,
-  SHOWN,
   statusIn,
   visibleTo,
   writesTo,
@@ -207,6 +206,10 @@ const pageFields = (person: Person, today: string) =>
     ...ownPart(person),
     teamId: true,
     template: true,
+    // Rule 67: of a template, which new local teams get a project of it, and how many follow it.
+    forNewCircles: true,
+    forNewGroups: true,
+    _count: { select: { followers: true } },
     expectations: true,
     /** What its apply page asks (lib/applications.ts). */
     questions: true,
@@ -375,6 +378,8 @@ export type ProjectPage = ProjectCard &
     template: boolean
     /** It follows a template (rule 67), whose tasks nobody changes here. */
     follows: boolean
+    /** Of a template, for whoever manages it: what new local teams get of it (rule 67). */
+    starter: Starter | null
     /** The address of the photo across the head of its page (rule 74); null for none. */
     photo: string | null
   }
@@ -395,7 +400,8 @@ export async function getProject(person: Person, slug: string): Promise<ProjectP
 
 async function pageOf(person: Person, row: PageRow, today: string): Promise<ProjectPage> {
   const { memberships, requests, tasks, events, team, managers, ...rest } = row
-  const { leadId, creatorId, teamId: _teamId, template, instructions, followsId, ...page } = rest
+  const { leadId, creatorId, teamId: _teamId, template, instructions, followsId, ...more } = rest
+  const { forNewCircles, forNewGroups, _count, ...page } = more
   // Rule 29: who manages it, besides admins, as its members say it; of one that follows a
   // template, nobody (rule 67).
   const managing = new Set(
@@ -518,6 +524,10 @@ async function pageOf(person: Person, row: PageRow, today: string): Promise<Proj
     canEnd: manages && row.enrolls === null && !template && !row.ended,
     template,
     follows: followsId !== null,
+    starter:
+      template && manages
+        ? starterOf({ forNewCircles, forNewGroups, followers: _count.followers })
+        : null,
     photo: photoPathOf(photo),
   }
 }
@@ -591,58 +601,84 @@ export async function listEnrolling(person: Person) {
   return projects.flatMap(({ enrolls, ...project }) => (enrolls ? [{ ...project, enrolls }] : []))
 }
 
-/** Rule 67: a template that admins may pick for new local communities, as Advanced lists it. */
-export type CircleTemplate = {
+/**
+ * Rule 67: what new local teams get of a template, which the lines at the top of its page, its
+ * Manage and its task form say (components/starter-lines.tsx); null where it is for none.
+ */
+export type Starter = { circles: boolean; groups: boolean; followers: number }
+
+export function starterOf({
+  forNewCircles: circles,
+  forNewGroups: groups,
+  followers,
+}: {
+  forNewCircles: boolean
+  forNewGroups: boolean
+  followers: number
+}): Starter | null {
+  return circles || groups || followers > 0 ? { circles, groups, followers } : null
+}
+
+/** Rule 67: a template that admins may pick for new local teams, as Advanced lists it. */
+export type StarterTemplate = {
   slug: string
   name: string
   kind: (typeof PROJECTS)[number]
-  /** Every local community created from now on gets a project made from it. */
-  picked: boolean
+  /** Every local circle created from now on gets a project that follows it. */
+  circles: boolean
+  /** Every local group made from now on gets a project of its own made from it. */
+  groups: boolean
 }
 
-/** Rule 67: what a new local community gets a project of: a template that shows to everyone. */
-const FOR_CIRCLES = { ...ONLY_PROJECTS, template: true, ...SHOWN } satisfies Prisma.GroupWhereInput
+/** Which new local teams a pick of Advanced is for, and the column that holds it (rule 67). */
+export const STARTER_PICKS = { circles: 'forNewCircles', groups: 'forNewGroups' } as const
+
+/** Rule 67: what admins pick for new local teams: any template, hidden or not. */
+const STARTER_TEMPLATES = { ...ONLY_PROJECTS, template: true } satisfies Prisma.GroupWhereInput
 
 /**
- * Rule 67: the templates that show to everyone, by name, each with whether every new local
- * community gets a project made from it: what Advanced offers admins to pick. A hidden one is
- * not among them. Null for anybody but an admin.
+ * Rule 67: every template, hidden or not, by name, each with whether every new local circle
+ * gets a project that follows it, and whether every new local group gets a project made from
+ * it: what Advanced offers admins to pick. Null for anybody but an admin.
  */
-export async function listCircleTemplates(person: Person): Promise<CircleTemplate[] | null> {
+export async function listStarterTemplates(person: Person): Promise<StarterTemplate[] | null> {
   if (!isAdmin(person)) return null
   const rows = await prisma.group.findMany({
-    where: FOR_CIRCLES,
+    where: STARTER_TEMPLATES,
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
-    select: { slug: true, name: true, kind: true, forNewCircles: true },
+    select: { slug: true, name: true, kind: true, forNewCircles: true, forNewGroups: true },
   })
-  return rows.map(({ kind, forNewCircles, ...row }) => ({
+  return rows.map(({ kind, forNewCircles, forNewGroups, ...row }) => ({
     ...row,
-    kind: kind as CircleTemplate['kind'],
-    picked: forNewCircles,
+    kind: kind as StarterTemplate['kind'],
+    circles: forNewCircles,
+    groups: forNewGroups,
   }))
 }
 
 /**
- * Rule 67: an admin picks, by address, the templates that every new local community gets a
- * project of (`true`) and those it gets none of any more (`false`): those of Advanced's form
- * that its user changed (lib/manage.ts, `changed`), so that a form that stood open takes back
- * nothing another admin picked since. A template that does not show to everyone is picked by
- * nobody. False, changing nothing, for anybody but an admin.
+ * Rule 67: an admin picks, by address, the templates that every new local circle, or every new
+ * local group (`which`), gets a project of (`true`) and those it gets none of any more
+ * (`false`): those of Advanced's form that its user changed (lib/manage.ts, `changed`), so that
+ * a form that stood open takes back nothing another admin picked since. False, changing
+ * nothing, for anybody but an admin.
  */
-export async function pickCircleTemplates(
+export async function pickStarterTemplates(
   person: Person,
+  which: keyof typeof STARTER_PICKS,
   picks: Partial<Record<string, boolean>>,
 ): Promise<boolean> {
   if (!isAdmin(person)) return false
+  const column = STARTER_PICKS[which]
   const slugs = (picked: boolean) => Object.keys(picks).filter((slug) => picks[slug] === picked)
   await prisma.$transaction([
     prisma.group.updateMany({
-      where: { ...FOR_CIRCLES, slug: { in: slugs(true) } },
-      data: { forNewCircles: true },
+      where: { ...STARTER_TEMPLATES, slug: { in: slugs(true) } },
+      data: { [column]: true },
     }),
     prisma.group.updateMany({
       where: { slug: { in: slugs(false) } },
-      data: { forNewCircles: false },
+      data: { [column]: false },
     }),
   ])
   return true

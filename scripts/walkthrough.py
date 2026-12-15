@@ -285,6 +285,7 @@ PAGES = {
         "/manage/a-talk-for-churches-and-civic-clubs",
         "/manage/template-flyering",
         "/manage/template-local-organizing",
+        "/templates/template-local-organizing",
         "/manage/getting-started-boise",
         "/manage/boise",
         "/manage/comms",
@@ -1894,8 +1895,15 @@ def teams_checks(w, state, path):
         expect(w.tid("follows").get_by_role("link")).to_have_attribute("href", "/manage/template-local-organizing")
         expect(w.tid("manage-tasks")).to_have_count(0)
         expect(w.tid("make-manager")).to_have_count(0)
-    if state == "admin" and path == "/manage/template-local-organizing":
-        expect(w.tid("followers")).to_have_text("1 project follows this template: what you change here changes there too.")
+    if state == "admin" and path in ("/manage/template-local-organizing", "/templates/template-local-organizing"):
+        # Rule 67 (since 2026-12-15, Simon's ask): whoever edits the template is told that every circle's copy follows it.
+        expect(w.tid("starter-circles")).to_have_text(
+            "Every local circle gets this project, and every circle’s copy follows this template: what you change here"
+            " changes in the 1 circle that has it."
+        )
+        expect(w.tid("starter-groups")).to_have_count(0)
+    if state == "active" and path == "/templates/template-local-organizing":
+        expect(w.tid("starter")).to_have_count(0)
     if state == "admin" and path == "/teams/madison/roles/madison-treasurer":
         # Whoever manages the team has Edit, the role's form in Manage, which leads back here.
         expect(w.tid("holders")).to_have_text("Gloria Simmons")
@@ -6299,15 +6307,15 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("manage-end")).to_have_count(0)
     admin.goto("/advanced")
     expect(admin.tid("templates")).to_have_count(0)
-    # Hidden, it is not among the templates to pick for new local circles (rule 67; since 2026-12-04). She picks
-    # Flyering for them, which Save keeps, and takes it out again.
+    # Hidden, it is among the templates to pick for new local circles all the same (rule 67; since 2026-12-15). She
+    # picks Flyering for them, which Save keeps, and takes it out again.
     rows = admin.tid("circle-template")
-    expect(rows).to_have_count(4)
-    expect(rows.filter(has_text="Letter-writing evening")).to_have_count(0)
+    expect(rows).to_have_count(5)
+    expect(rows.filter(has_text="Letter-writing evening")).to_have_count(1)
     flyering = rows.filter(has_text="Flyering").get_by_test_id("circle-template-box")
     flyering.check()
     admin.tid("save-circle-templates").click()
-    expect(admin.page).to_have_url(URL + "/advanced?saved=1")
+    expect(admin.page).to_have_url(URL + "/advanced?saved=circles")
     expect(admin.tid("circle-templates-saved")).to_have_text("Saved.")
     expect(flyering).to_be_checked()
     admin.shot("manage-circle-templates")
@@ -6315,6 +6323,24 @@ def manage(browser, width, options, shots, errors, emails):
     admin.tid("save-circle-templates").click()
     expect(flyering).not_to_be_checked()
     expect(rows.filter(has_text="Getting started with local organizing").get_by_test_id("circle-template-box")).to_be_checked()
+    # And for new local groups (since 2026-12-15), which the template's Manage then says, until she takes it out.
+    groups = admin.tid("group-template")
+    expect(groups).to_have_count(5)
+    groups.filter(has_text="Flyering").get_by_test_id("group-template-box").check()
+    admin.tid("save-group-templates").click()
+    expect(admin.page).to_have_url(URL + "/advanced?saved=groups")
+    expect(admin.tid("group-templates-saved")).to_have_text("Saved.")
+    admin.goto("/manage/template-flyering")
+    expect(admin.tid("starter-groups")).to_have_text(
+        "Every new local group gets its own copy of this project, which its lead can then change. What you change"
+        " here reaches only groups made from now on."
+    )
+    admin.shot("manage-group-template")
+    admin.goto("/advanced")
+    box = admin.tid("group-template").filter(has_text="Flyering").get_by_test_id("group-template-box")
+    box.uncheck()
+    admin.tid("save-group-templates").click()
+    expect(box).not_to_be_checked()
     # It stands on Projects no more, among its creator's own neither (Spec 14.2 there).
     admin.goto("/projects")
     expect(admin.tid("card-letter-writing-evening")).to_have_count(0)

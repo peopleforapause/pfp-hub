@@ -517,26 +517,32 @@ import type { Person } from './people'
  *     older: whoever has signed up as one sends the application, whoever is in the hub on that
  *     page. Admins alone read who has signed which version, as whom and when, and who has not.
  *
- * The projects a new local circle gets (data/manage.ts, data/projects.ts; since 2026-12-04,
- * Simon's word in the vault's item "give every new local circle a starter project on local
- * organizing"), tested in projects.test.ts:
+ * The projects a new local circle or local group gets (data/manage.ts, data/projects.ts; since
+ * 2026-12-04, Simon's word in the vault's item "give every new local circle a starter project on
+ * local organizing"; a group's since 2026-12-15), tested in projects.test.ts and following.test.ts:
  *
- * 67. Admins alone pick, on Advanced, the templates that every new local community gets, of
- *     those that show to everyone (30): a hidden one they do not pick, and hiding one, or
- *     making it no template, takes it out. A local community created after that gets a
- *     project of its own made from each, which follows it (since 2026-12-15, Simon's ask): the
- *     community's project, unlisted, without a creator, which only admins manage (29), with
- *     the template's name and description, time, resources, photo and tasks, which change as
- *     the template's change, every copy at once: a task added, changed, moved or removed there
- *     is so in each, which keeps what its own people did of it (who has it, done, the result,
- *     who has done it for themselves, the ticks of the steps whose lines stayed). Nobody
- *     changes them in the copy (10, 45, 74). Every member of the community is a member of it,
- *     whoever joins the community from then on too, at once, and nobody is emailed of it (65);
- *     whoever leaves the community leaves it (38). The communities that were there before,
- *     and the local groups, get one by hand alone, from whoever administers the hub (`npm run
+ * 67. Admins alone pick, on Advanced, the templates that every new local community gets, and
+ *     those that every new local group gets (since 2026-12-15, Simon's ask), of every template,
+ *     hidden or not (until 2026-12-15 only of those that showed to everyone, and hiding one took
+ *     it out): making one no template takes it out. A local community created after that gets
+ *     a project of its own made from each of its templates, which follows it (since
+ *     2026-12-15): the community's project, unlisted, without a creator, which only admins
+ *     manage (29), with the template's name and description, time, resources, photo and tasks,
+ *     which change as the template's change, every copy at once: a task added, changed, moved or
+ *     removed there is so in each, which keeps what its own people did of it (who has it, done,
+ *     the result, who has done it for themselves, the ticks of the steps whose lines stayed).
+ *     Nobody changes them in the copy (10, 45, 74). A local group made after that, by an admin
+ *     (11) or from a local community (48), gets a project of its own made from each of its
+ *     templates, which follows nothing, and which its lead manages as any of its projects (29);
+ *     the community's projects that followed a template then end as done and follow nothing any
+ *     more. Each such project is its team's starter project: every member of the team is a
+ *     member of it, whoever joins the team from then on too, at once, and nobody is emailed of it
+ *     (65); whoever leaves the team leaves it (38). The communities that were there before, and
+ *     the local groups, get one by hand alone, from whoever administers the hub (`npm run
  *     copy-template`; since 2026-12-07): of one template, hidden or not, each of them that is
- *     not hidden and has no project of its kind and name yet, made the same way. A template
- *     that goes leaves its copies their own projects, as they were.
+ *     not hidden and has no project of its kind and name yet, made as for a new one of its kind.
+ *     A template that goes leaves its copies their own projects, as they were, and their teams'
+ *     starter projects still.
  *
  * Pictures in texts (data/pictures.ts; since 2026-12-07, Simon's ask), tested in
  * pictures.test.ts:

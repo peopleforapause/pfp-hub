@@ -21,6 +21,7 @@ import {
 } from '@/components/manage-form'
 import { Crumb } from '@/components/crumb'
 import { PhotoField } from '@/components/photo-field'
+import { StarterLines } from '@/components/starter-lines'
 import {
   Block,
   button,
@@ -35,6 +36,7 @@ import type { GroupEvent } from '@/data/events'
 import { getManaged, type ManagedGroup } from '@/data/manage'
 import { addsTo, listApplications, listMembers } from '@/data/memberships'
 import type { Person } from '@/data/people'
+import { starterOf } from '@/data/projects'
 import { listRoleApplications } from '@/data/roles'
 import {
   dayOf,
@@ -218,6 +220,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
     <HubFrame person={person}>
       <Crumb href={groupPath(group)}>{group.name}</Crumb>
       <PageHead title="Manage" badge={<HiddenBadge hidden={group.hidden} />} />
+      <StarterLines starter={starterOf(group)} />
       <form action={saveManage} data-testid="manage-form">
         <input type="hidden" name="group" value={group.id} />
         {/* The first button of a form is what Enter in a field presses: Save, not a task's line. */}
@@ -250,16 +253,8 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
             )
           ))}
 
-        {/* Rule 67: the lines that Simon asked for (`CLAUDE.md`, rule 5; 2026-12-15: indicate
-            on the template's Manage that its projects follow it), and of such a project, whose
-            content its Manage does not offer, where that content is changed. */}
-        {group.followers > 0 && (
-          <p className="mb-5" data-testid="followers">
-            {group.followers === 1
-              ? '1 project follows this template: what you change here changes there too.'
-              : `${group.followers} projects follow this template: what you change here changes there too.`}
-          </p>
-        )}
+        {/* Rule 67: of a project that follows a template, whose content its Manage does not
+            offer, where that content is changed (Simon's ask, 2026-12-15; `CLAUDE.md`, rule 5). */}
         {group.follows ? (
           <>
             <Block title="Content" testId="content">

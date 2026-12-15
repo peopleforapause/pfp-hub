@@ -34,6 +34,7 @@ import { Markdown } from './markdown'
 import { ProjectBadge } from './project-card'
 import { Crumb } from './crumb'
 import { pagePhoto } from './head-photo'
+import { StarterLines } from './starter-lines'
 import {
   Block,
   button,
@@ -157,6 +158,7 @@ export function ProjectView({
         <DiscordNotice status={discord} />
       </PageHead>
 
+      <StarterLines starter={project.starter} />
       <div data-testid="about">
         {project.description && <Markdown>{project.description}</Markdown>}
         {project.expectations && (

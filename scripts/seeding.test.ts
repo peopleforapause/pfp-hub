@@ -238,6 +238,7 @@ describe('the seed', () => {
     expect(await prisma.group.count({ where: { template: true } })).toBe(4)
     // The template every new local circle gets a project of (rule 67).
     expect(await prisma.group.count({ where: { forNewCircles: true, template: true } })).toBe(1)
+    expect(await prisma.group.count({ where: { starter: true, followsId: { not: null } } })).toBe(1)
     expect(await prisma.group.count({ where: { ended: { not: null } } })).toBe(2)
     expect(await prisma.group.count({ where: { recommended: { not: null } } })).toBe(2)
     // A team's project is never listed.

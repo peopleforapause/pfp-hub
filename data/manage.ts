@@ -24,7 +24,7 @@ import { eventOf, shownEvents, type GroupEvent } from './events'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { namesFor } from './profiles'
-import { canManage, editedBy, isAdmin, MANAGED, managedBy, OWN_CONTENT, SHOWN } from './rules'
+import { canManage, editedBy, isAdmin, MANAGED, managedBy, OWN_CONTENT } from './rules'
 
 // What Manage reads and writes (the project ",create hub v2", Spec 14.1): rule 10 for whoever
 // manages a group (its content), 45 and 46 for a project's tasks and their reports, 53 for a
@@ -73,8 +73,11 @@ const managedFields = {
   hidden: true,
   leadId: true,
   photo: PHOTO,
-  // Rule 67: the template it follows, and how many projects follow it.
+  // Rule 67: the template it follows, how many projects follow it, and of a template which new
+  // local teams get a project of it.
   follows: { select: { ...PLACE, name: true } },
+  forNewCircles: true,
+  forNewGroups: true,
   _count: { select: { followers: true } },
   tasks: {
     orderBy: taskOrder,
@@ -733,7 +736,8 @@ const UNNAMED: Record<GroupKind, string> = {
  * adds it, who is a member with that, until they make a member its lead (`setLead`). A local
  * circle (a local community) is added with nobody in it, and anyone joins it with one click;
  * it gets the projects that follow the templates admins picked for new ones, with nobody in
- * them until somebody joins it (`startCircleProjects`, rule 67). One of the same kind and name added within the last minute
+ * them until somebody joins it (`startCircleProjects`, rule 67); a local group gets a project
+ * of each template picked for new groups, with its lead in it (`startGroupProjects`). One of the same kind and name added within the last minute
  * is the same form sent twice: that one is returned. Null, adding nothing, for anybody else,
  * and for a name longer than a name may be (`NAME_MAX`). Nothing of it goes on Discord
  * (lib/kinds.ts, `carriesDiscord`).
@@ -771,6 +775,7 @@ export async function addGroup(
     }),
   )
   if (kind === 'local_community') await startCircleProjects(id)
+  if (kind === 'local_group') await startGroupProjects(id)
   return { id, kind, slug, template: false }
 }
 
@@ -852,16 +857,31 @@ export function copyOf(
 
 /**
  * Rule 67: a new local community's projects: one that follows each template that admins picked
- * on Advanced and that shows to everyone, by name (`copyInto`). Nobody is emailed of them (rule
- * 65 asks a creator, and they have none).
+ * on Advanced for new circles, hidden or not, by name (`copyInto`). Nobody is emailed of them
+ * (rule 65 asks a creator, and they have none).
  */
 export async function startCircleProjects(communityId: string) {
   const templates = await prisma.group.findMany({
-    where: { kind: { in: [...PROJECTS] }, template: true, forNewCircles: true, ...SHOWN },
+    where: { kind: { in: [...PROJECTS] }, template: true, forNewCircles: true },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
     select: TEMPLATE_COPY,
   })
-  for (const template of templates) await copyInto(template, communityId)
+  for (const template of templates) await copyInto(template, communityId, true)
+}
+
+/**
+ * Rule 67 (since 2026-12-15, Simon's ask): a new local group's projects, whether an admin added
+ * it or a local community became it: one of its own made from each template that admins picked
+ * on Advanced for new groups, hidden or not, by name (`copyInto`), which its lead changes as
+ * any of its projects, with every member of the group in it. Nobody is emailed of them.
+ */
+export async function startGroupProjects(groupId: string) {
+  const templates = await prisma.group.findMany({
+    where: { kind: { in: [...PROJECTS] }, template: true, forNewGroups: true },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    select: TEMPLATE_COPY,
+  })
+  for (const template of templates) await copyInto(template, groupId, false)
 }
 
 /** What a team's project made from a template takes of it: its name and description, `COPIED`. */
@@ -873,14 +893,16 @@ const TEMPLATE_COPY = {
 } satisfies Prisma.GroupSelect
 
 /**
- * Rule 67: the team's project that follows this template, at a free address, as "Create team
- * project" makes one from it (rule 33), and unlisted: without a creator, as admins alone manage
- * it (rule 29), and with every member of the team in it, as whoever joins the team from then on
- * is (the trigger `team_followers`).
+ * Rule 67: the team's starter project made from this template, at a free address, as "Create
+ * team project" makes one from it (rule 33), and unlisted: without a creator, and with every
+ * member of the team in it, as whoever joins the team from then on is (the trigger
+ * `team_followers`). With `follows`, a circle's, it follows the template, and admins alone
+ * manage it (rule 29); without, a local group's, it is its own, which its lead manages.
  */
 async function copyInto(
   template: Prisma.GroupGetPayload<{ select: typeof TEMPLATE_COPY }>,
   teamId: string,
+  follows: boolean,
 ) {
   const members = await prisma.membership.findMany({
     where: { groupId: teamId, status: 'member' },
@@ -889,12 +911,13 @@ async function copyInto(
   return createAtFreeAddress(template.kind, template.name, (slug) =>
     prisma.group.create({
       data: {
-        ...copyOf(template, true),
+        ...copyOf(template, follows),
         name: template.name,
         slug,
         description: template.description,
         teamId,
-        followsId: template.id,
+        starter: true,
+        followsId: follows ? template.id : undefined,
         memberships: { create: members.map(({ userId }) => ({ userId, status: 'member' })) },
       },
       select: { id: true },
@@ -1000,8 +1023,8 @@ export const TEAMS_OF = { circles: 'local_community', groups: 'local_group' } as
  * Rule 67: the local teams that were there before a template was picked get a project of it by
  * hand alone (`npm run copy-template`). Of the template at this address, hidden or not, each
  * team of this kind that is not hidden and has no project of the template's kind and name yet,
- * ended or not, gets one that follows it, as a new circle does (`copyInto`), with the team's
- * members in it; nobody is emailed of it. The template's name and the teams that get one, by
+ * ended or not, gets one as a new one of its kind does (`copyInto`): a circle's follows the
+ * template, a group's is its own; with the team's members in it; nobody is emailed of it. The template's name and the teams that get one, by
  * name; with `write` false, nothing is made, and the teams are those that would get one. Null
  * where no template stands at that address.
  */
@@ -1024,7 +1047,7 @@ export async function copyTemplateToTeams(
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
     select: { id: true, name: true },
   })
-  if (write) for (const team of teams) await copyInto(template, team.id)
+  if (write) for (const team of teams) await copyInto(template, team.id, kind === 'local_community')
   return { template: template.name, teams: teams.map(({ name }) => name) }
 }
 
@@ -1035,7 +1058,10 @@ export async function copyTemplateToTeams(
  * 2026-12-01), with this lead, who is a member of it (whoever is
  * outside the hub is invited with that: rule 24). Its members stay team members, and edit
  * its texts no more: its lead manages it (rule 39). A request of the community's that waits is
- * settled.
+ * settled. Its starter projects, which followed their templates, end as done and follow nothing
+ * any more: past projects of the group, which keep all they had (rule 67; since 2026-12-15,
+ * Simon's ask); once the transaction is done, the caller gives the group its own
+ * (`startGroupProjects`).
  * Nothing changes for anything but a local community.
  */
 export function makeLocalGroup(
@@ -1048,6 +1074,18 @@ export function makeLocalGroup(
     db.group.updateMany({
       where: { id: groupId, kind: 'local_community' },
       data: { kind: 'local_group', leadId, name: localGroupName(name) },
+    }),
+    db.task.updateMany({
+      where: { group: { teamId: groupId, followsId: { not: null } } },
+      data: { followsId: null },
+    }),
+    db.group.updateMany({
+      where: { teamId: groupId, followsId: { not: null }, ended: null },
+      data: { ended: 'done' },
+    }),
+    db.group.updateMany({
+      where: { teamId: groupId, followsId: { not: null } },
+      data: { followsId: null, starter: false },
     }),
     ...admit(leadId, groupId, deciderId, db),
     db.request.updateMany({
@@ -1071,7 +1109,7 @@ export function makeLocalGroup(
  */
 export async function setLead(person: Person, groupId: string, userId: string): Promise<boolean> {
   if (!isAdmin(person)) return false
-  return prisma.$transaction(async (tx) => {
+  const made = await prisma.$transaction(async (tx) => {
     const group = await tx.group.findFirst({
       where: {
         id: groupId,
@@ -1091,8 +1129,11 @@ export async function setLead(person: Person, groupId: string, userId: string): 
           ...admit(userId, groupId, person.id, tx),
         ]
     for (const statement of statements) await statement
-    return true
+    return circle ? 'group' : true
   })
+  // Rule 67: a local community that became a local group gets the group's own starter projects.
+  if (made === 'group') await startGroupProjects(groupId)
+  return made !== false
 }
 
 /**
@@ -1105,8 +1146,8 @@ export async function setLead(person: Person, groupId: string, userId: string): 
  * since 2026-11-30), where an application that waits still waits, for whoever manages it to
  * decide; making it a template takes that request away, as ending it does
  * (rule 35; since 2026-11-29), and leaves its listing and its place as they were, for when it
- * is no template again. Hiding a template, or making it none, takes it out of what new local
- * communities get (rule 67). Nobody is in a template (rule 30): a project that somebody has a part
+ * is no template again. Making a template none takes it out of what new local teams get (rule
+ * 67). Nobody is in a template (rule 30): a project that somebody has a part
  * in (`InIt`) is made none, and nothing it was given is set (since 2026-11-29; before, from
  * that morning on, making one ended every membership of it, its creator's too, and its
  * applications, without a word). Of one that nobody is in, the applications it rejected go,
@@ -1139,8 +1180,9 @@ export async function updateSettings(
           hidden: group.enrolls === null ? hidden : undefined,
           template: has ? template : undefined,
           templateLine: has ? templateLine : undefined,
-          // Rule 67: no new local community gets a project of a template that is hidden or none.
-          forNewCircles: hidden === true || template === false ? false : undefined,
+          // Rule 67: no new local team gets a project of what is no template any more.
+          forNewCircles: template === false ? false : undefined,
+          forNewGroups: template === false ? false : undefined,
           listed: lists,
           // Shared with only the people its creator invites, it is joined with one click (63).
           byApplication: lists === false ? false : undefined,

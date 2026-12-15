@@ -384,20 +384,27 @@ model Group {
   /// One line: what a template is for, on its card in Resources; a copy does not get it, as it
   /// gets the description. Since 2026-11-28.
   templateLine  String  @default("") @map("template_line")
-  /// Of a template that shows to everyone: every local circle created since gets a project of
-  /// its own made from it (rule 67; since 2026-12-04). Admins tick it on Advanced; hiding the
-  /// template, or making it no template, unticks it.
+  /// Of a template: every local circle created since gets a project of its own that follows it
+  /// (rule 67; since 2026-12-04). Admins tick it on Advanced, hidden or not (since 2026-12-15,
+  /// before which it was only of one that showed to everyone); making it no template unticks it.
   forNewCircles Boolean @default(false) @map("for_new_circles")
+  /// Of a template: every local group made since, by an admin or from a local circle, gets a
+  /// project of its own made from it, which its lead then changes as any of its projects (rule
+  /// 67; since 2026-12-15, Simon's ask). Ticked on Advanced as `forNewCircles` is.
+  forNewGroups  Boolean @default(false) @map("for_new_groups")
   /// How a project ended; none while it runs.
   ended         Ending?
-  /// Of a team's project made from a template for a new local circle, or by `npm run
-  /// copy-template` (rule 67; since 2026-12-15, Simon's ask): the template it follows. Its name,
-  /// description, time, resources, photo and tasks are the template's, which change with it
-  /// (`syncFollowers`, data/manage.ts) and nowhere else; admins alone manage it (rule 29); every
-  /// member of its team is a member of it (the trigger `team_followers`). None: its own.
+  /// Of a local circle's starter project (`starter`; rule 67; since 2026-12-15, Simon's ask):
+  /// the template it follows. Its name, description, time, resources, photo and tasks are the
+  /// template's, which change with it (`syncFollowers`, data/manage.ts) and nowhere else; admins
+  /// alone manage it (rule 29). None: its own, as a local group's starter project is.
   followsId     String? @map("follows_id")
   follows       Group?  @relation("Follows", fields: [followsId], references: [id], onDelete: SetNull)
   followers     Group[] @relation("Follows")
+  /// A local team's starter project, made from a template for new local circles or groups
+  /// (rule 67; since 2026-12-15): every member of its team is a member of it, whoever joins the
+  /// team from then on too (the trigger `team_followers`).
+  starter       Boolean @default(false)
 
   /// Left out of every list and page for whoever does not manage it, until it is ready.
   hidden  Boolean   @default(false)

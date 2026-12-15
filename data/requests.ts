@@ -1,7 +1,7 @@
 import type { GroupKind, Prisma } from '@/generated/prisma/client'
 import { PROJECTS } from '@/lib/kinds'
 import { localGroupName } from '@/lib/teams'
-import { makeLocalGroup } from './manage'
+import { makeLocalGroup, startGroupProjects } from './manage'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { IN_HUB, inHub, isAdmin } from './rules'
@@ -110,7 +110,8 @@ export type GroupDecision = {
  * creator asked (rule 63; since 2026-12-10, before which a collab was joined by application and
  * a quest with one click), and the action then has the bot make its Discord role
  * and channel (Spec 17); a community's application, accepted, makes it a local group with the
- * lead it names (`makeLocalGroup`), who has to be in the community and in the hub still.
+ * lead it names (`makeLocalGroup`), who has to be in the community and in the hub still, and
+ * then gets the projects of a new local group (`startGroupProjects`, rule 67).
  * Declined, nothing changes, and it may be sent again. Returns what its email needs; null,
  * changing nothing, for anybody else, for a request that waits no more, and for a community
  * whose lead does not stand.
@@ -121,7 +122,7 @@ export async function decideGroupRequest(
   status: 'accepted' | 'rejected',
 ): Promise<GroupDecision | null> {
   if (!isAdmin(person)) return null
-  return prisma.$transaction(async (tx) => {
+  const decided = await prisma.$transaction(async (tx): Promise<GroupDecision | null> => {
     const waiting = {
       id: requestId,
       kind: { in: [...OF_GROUPS] },
@@ -176,4 +177,9 @@ export async function decideGroupRequest(
       lead: made ? request.lead : null,
     }
   })
+  // Rule 67: the community that became a local group gets the group's own starter projects.
+  if (decided?.kind === 'local_group' && decided.status === 'accepted') {
+    await startGroupProjects(decided.group.id)
+  }
+  return decided
 }

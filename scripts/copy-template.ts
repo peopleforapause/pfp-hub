@@ -2,9 +2,10 @@
 //
 // Gives each local circle, or each local group, that is not hidden and has no project of the
 // template's kind and name yet a project of the template at that address (`/templates/<it>`),
-// hidden or not, as a circle that an admin added gets one (rule 67): without a creator, with
-// nobody in it, and nobody emailed. For the teams that were there before a template was picked
-// on Advanced. Without `--write` it only names the teams that would get one. Safe to repeat.
+// hidden or not, as a new one of its kind gets one (rule 67): a circle's follows the template,
+// a group's is its own, which its lead manages; without a creator, with the team's members in
+// it, and nobody emailed. For the teams that were there before a template was picked on
+// Advanced. Without `--write` it only names the teams that would get one. Safe to repeat.
 // Uses DATABASE_URL alone.
 import './load-env'
 import { parseArgs } from 'node:util'
