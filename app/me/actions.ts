@@ -9,12 +9,20 @@ import { setEventEmails } from '@/data/events'
 import { setEmailSetting } from '@/data/messages'
 import { updateOwnProfile } from '@/data/profiles'
 import { setProjectEmails } from '@/data/projects'
+import { isAdmin } from '@/data/rules'
 import { auth } from '@/lib/auth'
 import { deletionRecord, eraseTraces, tracesOf, type Traces } from '@/lib/deletion'
 import { sendBack } from '@/lib/kept'
+import { pageAfterSignIn } from '@/lib/links'
 import { readEmailChanges } from '@/lib/messages'
 import { readProfile } from '@/lib/profile'
-import { requireInHub, requirePerson, sessionHeaders } from '@/lib/session'
+import {
+  requireInHub,
+  requirePerson,
+  seesAsMember,
+  sessionHeaders,
+  setMemberView,
+} from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
 /**
@@ -85,4 +93,27 @@ export async function saveEmails(formData: FormData): Promise<void> {
   }
   revalidatePath('/', 'layout')
   redirect('/me?emails=saved#email')
+}
+
+/**
+ * "See the hub as a member", on an admin's own profile (rule 75): this browser shows them the hub
+ * as a member sees it from now on, starting with this page. For anybody else it does nothing.
+ */
+export async function seeAsMember(): Promise<void> {
+  const person = await requireInHub()
+  if (isAdmin(person)) await setMemberView(true)
+  revalidatePath('/', 'layout')
+  redirect('/me')
+}
+
+/**
+ * "Back to admin", in the bar of every page while an admin sees the hub as a member (rule 75):
+ * the page it stood on (`back`) again, as the admin sees it. It counts only for an admin by the
+ * database, who alone has the bar: for anybody else it changes nothing.
+ */
+export async function backToAdmin(formData: FormData): Promise<void> {
+  await requirePerson()
+  if (await seesAsMember()) await setMemberView(false)
+  revalidatePath('/', 'layout')
+  redirect(pageAfterSignIn(oneLine(formData.get('back'))))
 }

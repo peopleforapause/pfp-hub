@@ -619,6 +619,18 @@ import type { Person } from './people'
  *     so is one whose group goes. Whoever may open the page sees it (14, 22), nobody else. A
  *     project made from a template starts with a copy of the template's (33, 67).
  *
+ * The hub as a member sees it (lib/session.ts; the vault's item "let admins see the hub as a
+ * member does", on Simon's feedback of 2026-12-14), tested in app/member-view.test.ts:
+ *
+ * 75. An admin sees the hub as a member, in one browser, from "See the hub as a member" on their
+ *     own profile until "Back to admin" in the bar that every page then has: every rule holds
+ *     for them there as for a member who is no admin (`asMember`), in what they read, open and
+ *     change, and what they lead or manage stays theirs, as anybody's. It only takes rights
+ *     away, and only from an admin: for anybody else it changes nothing and shows nothing. What
+ *     they are to others stays as it was: whose name everyone reads whole (6), who is listed as
+ *     an admin, whom the admins' emails and alerts reach; and so does what keeps an admin's
+ *     account from deletion (20).
+ *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
  * sign-in (the signup form, sign-in links).
@@ -682,6 +694,17 @@ export function hasSigned(person: Pick<Person, 'agreementVersion'>): boolean {
 /** Rules 5 and 22: an admin who is in the hub, as every admin is (`npm run sign-in-link`). */
 export function isAdmin(person: Pick<Person, 'standing' | 'isAdmin'>): boolean {
   return inHub(person) && person.isAdmin
+}
+
+/**
+ * Rule 75: the signed-in person as the hub treats them while they see it as a member: without
+ * the admin's flag, which every rule reads of them (`isAdmin`, `canManage`, `visibleTo`,
+ * `hasMessaging`, …). Nothing else of them changes. lib/session.ts gives it to every page,
+ * action and route; what other people read of them comes from the database, which it leaves
+ * as it is.
+ */
+export function asMember(person: Person): Person {
+  return { ...person, isAdmin: false }
 }
 
 /**

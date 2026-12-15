@@ -1,6 +1,7 @@
 import { headers } from 'next/headers'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { backToAdmin } from '@/app/me/actions'
 import { join, joinAsAdmin } from '@/app/projects/actions'
 import { dismissGroupInvite } from '@/app/teams/actions'
 import { currentAnnouncements } from '@/data/announcement'
@@ -11,6 +12,7 @@ import { type Invitation, invitedTo } from '@/data/teams'
 import { initialsOf } from '@/lib/format'
 import { groupInvite } from '@/lib/group-invite'
 import { applyPath, ASKED_FOR, groupPath, PRIVACY_URL } from '@/lib/links'
+import { seesAsMember } from '@/lib/session'
 import { AnnouncementBar } from './announcement'
 import { FeedbackButton } from './feedback'
 import { Icon } from './icon'
@@ -47,7 +49,8 @@ export type Tab = keyof typeof TABS
  * "Volunteer hub" and with no line of its own above the ribbon; their initials, which open
  * their profile, right of the switch; and below the bar each current announcement that an admin
  * made the bar, one line each (components/announcement.tsx), and below them the team
- * whose invite link they opened, to join or not (rule 52; since 2026-11-29). Whoever is signed in, in
+ * whose invite link they opened, to join or not (rule 52; since 2026-11-29). Above them all, on
+ * every page, while an admin sees the hub as a member, the bar that says so (rule 75). Whoever is signed in, in
  * the hub or before it, has the feedback button in the bottom right corner (on the map's `full`
  * width its mark alone, as on a phone: the panel reaches that corner). At the foot of
  * every page, at the bottom of the window however short the page, the website's privacy page:
@@ -101,6 +104,8 @@ export async function HubFrame({
   const bar = announcements?.filter((announcement) => announcement.bar) ?? []
   const invite = inside ? await groupInvite() : null
   const invitation = invite ? await invitedTo(person!, invite) : null
+  const asMember = await seesAsMember()
+  const here = (await headers()).get(ASKED_FOR) ?? '/'
   const column = full ? '' : wide ? 'max-w-[1040px]' : 'max-w-[800px]'
   return (
     <div
@@ -163,10 +168,9 @@ export async function HubFrame({
         </div>
         <div className="h-[5px] bg-[linear-gradient(90deg,var(--color-red)_50%,var(--color-blue)_50%)]" />
       </header>
+      {asMember && <MemberViewBar back={here} />}
       {bar.length > 0 && <AnnouncementBar announcements={bar} />}
-      {invitation && (
-        <GroupInviteBar team={invitation} back={(await headers()).get(ASKED_FOR) ?? '/'} />
-      )}
+      {invitation && <GroupInviteBar team={invitation} back={here} />}
       {fill ? (
         <main className="mx-auto flex min-h-0 w-full max-w-[1280px] flex-1">{children}</main>
       ) : (
@@ -219,6 +223,27 @@ export function PrivacyLink() {
       Privacy
       <Icon name="external" className="ml-1" />
     </a>
+  )
+}
+
+/**
+ * The bar below the top bar on every page while an admin sees the hub as a member (rule 75), in
+ * ink, as what only admins see: that it is so, and "Back to admin", which shows the page it
+ * stands on (`back`) again as the admin sees it.
+ */
+function MemberViewBar({ back }: { back: string }) {
+  return (
+    <div className="bg-ink text-paper" data-testid="member-view">
+      <div className="mx-auto flex w-full max-w-[1040px] flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2.5 sm:px-6">
+        <p className="min-w-0 flex-1 basis-[200px] font-bold">You’re seeing the hub as a member.</p>
+        <form action={backToAdmin}>
+          <input type="hidden" name="back" value={back} />
+          <button className={button.tool} data-testid="back-to-admin">
+            Back to admin
+          </button>
+        </form>
+      </div>
+    </div>
   )
 }
 

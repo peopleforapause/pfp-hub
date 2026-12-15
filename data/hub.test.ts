@@ -873,6 +873,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       'seesMemberContent',
       // Rules 56 and 57 as a filter on messages, which data/files.ts asks of a file's message.
       'messagesReadBy',
+      // Rule 75: the person as the hub treats them while they see it as a member.
+      'asMember',
     ]
     expect(found.length).toBeGreaterThan(40)
     expect(found.filter((name) => !pure.includes(name)).sort()).toEqual(

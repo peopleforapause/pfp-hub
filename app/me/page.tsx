@@ -11,11 +11,11 @@ import { listEmailSettings } from '@/data/messages'
 import { getProfile } from '@/data/profiles'
 import { ownEventEmails } from '@/data/events'
 import { ownProjectEmails } from '@/data/projects'
-import { hasMessaging } from '@/data/rules'
+import { hasMessaging, isAdmin } from '@/data/rules'
 import { hubToday } from '@/lib/days'
 import { discordOn } from '@/lib/discord'
 import { requireInHub } from '@/lib/session'
-import { saveEmails } from './actions'
+import { saveEmails, seeAsMember } from './actions'
 
 // Your profile (the project ",create hub v2", Spec 16; P 20), from your initials in the top
 // bar: as others see it, with your teams and the applications to teams that wait, and Edit;
@@ -29,7 +29,8 @@ import { saveEmails } from './actions'
 // may), but whoever has messaging (rule 55), who connects on the page of a team or a project
 // that is linked to Discord (Simon, 2026-12-01: "connect discord only on the projects that are
 // still linked to discord"); once connected, the profile shows the Discord name. Signing out is
-// here as well, and the way to delete your account (rule 20).
+// here as well, and the way to delete your account (rule 20); and for an admin "See the hub as a
+// member", which shows them the hub in this browser as a member sees it (rule 75).
 export default async function OwnProfilePage({ searchParams }: PageProps<'/me'>) {
   const person = await requireInHub()
   const profile = await getProfile(person, person.id)
@@ -80,6 +81,13 @@ export default async function OwnProfilePage({ searchParams }: PageProps<'/me'>)
             Sign out
           </button>
         </form>
+        {isAdmin(person) && (
+          <form action={seeAsMember}>
+            <button className={button.tool} data-testid="see-as-member">
+              See the hub as a member
+            </button>
+          </form>
+        )}
         <Link href="/me/delete" className={`${quietAction} ml-auto`} data-testid="delete-account">
           Delete account
         </Link>

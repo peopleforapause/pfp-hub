@@ -4392,6 +4392,59 @@ def names(browser, width, options, shots, errors, emails):
     admin.close()
 
 
+def member_view(browser, width, options, shots, errors, emails):
+    """Rule 75: Renee, an admin, sees the hub as a member, from "See the hub as a member" on her profile, in this browser
+    alone: no admin's tools, a member's names, no admin's page, and on every page the bar that says so, Messages' too,
+    whose "Back to admin" shows the page it stands on as an admin sees it again. Her other browser stays an admin's."""
+    hannah = next(person for person in NAMED if person["email"].startswith("hannah@"))
+    admins_tools = ("applications-link", "feedback-link", "announcements-link", "advanced-link")
+
+    renee = Walk(browser, width, options, shots, errors)
+    renee.sign_in(emails["admin"])
+    renee.goto("/projects")
+    for tool in admins_tools:
+        expect(renee.tid(tool)).to_be_visible()
+    expect(renee.tid("member-view")).to_have_count(0)
+    renee.shot("admin-projects-before-member-view")
+    renee.goto("/me")
+    renee.tid("see-as-member").click()
+    expect(renee.page).to_have_url(URL + "/me")
+    expect(renee.tid("member-view")).to_have_text("You’re seeing the hub as a member.Back to admin")
+    expect(renee.tid("see-as-member")).to_have_count(0)
+    renee.shot("member-view-profile")
+    renee.goto("/projects")
+    expect(renee.tid("member-view")).to_be_visible()
+    for tool in admins_tools:
+        expect(renee.tid(tool)).to_have_count(0)
+    renee.shot("member-view-projects")
+    renee.goto(f"/people/{hannah['id']}")
+    expect(renee.tid("page-head")).to_contain_text("Hannah B.")
+    expect(renee.tid("discord-name")).to_have_count(0)
+    # Asked without the page, whose console would report the 404; its frame has the bar too.
+    response = renee.context.request.get(URL + "/applications")
+    assert response.status == 404, "the member's view opens the admins' list"
+    assert "Back to admin" in response.text(), "the page that is not found lacks the bar"
+    renee.goto(CHANNELS["asheville"])
+    expect(renee.tid("member-view")).to_be_visible()
+    renee.shot("member-view-messages")
+
+    other = Walk(browser, width, options, shots, errors)
+    other.sign_in(emails["admin"])
+    other.goto("/projects")
+    expect(other.tid("advanced-link")).to_be_visible()
+    expect(other.tid("member-view")).to_have_count(0)
+    other.close()
+
+    renee.tid("back-to-admin").click()
+    expect(renee.tid("member-view")).to_have_count(0)
+    expect(renee.page).to_have_url(URL + CHANNELS["asheville"])
+    renee.goto("/projects")
+    expect(renee.tid("advanced-link")).to_be_visible()
+    renee.goto(f"/people/{hannah['id']}")
+    expect(renee.tid("page-head")).to_contain_text("Hannah Brandt")
+    renee.close()
+
+
 def story(browser, width, options, shots, errors, emails):
     """The way into the hub, saved for real (Spec 6 to 11), on the seed as the pages above left it."""
 
@@ -6680,6 +6733,7 @@ def run(browser, width, options):
     emails = {person["state"]: person["email"] for person in cast}
     # What rule 6 gives of names, on the seed as it was written, reading what `messages` reads nothing of.
     names(browser, width, options, shots, errors, emails)
+    member_view(browser, width, options, shots, errors, emails)
     # Messages first, on the seed as it was written: the others change who is in what.
     messages(browser, width, options, shots, errors, emails)
     deleted_account(browser, width, options, shots, errors, emails)
