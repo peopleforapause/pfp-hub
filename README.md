@@ -522,13 +522,13 @@ The names are Railway's service variables. Locally they come from `.env`; real s
 | `HUB_LIVE` | set it | `true`: `join` sends each new signup the welcome email, and the server catches up once an hour (Welcome email). Set since the launch of 2026-11-12. Without it the hub records signups as always and sends no welcome email. |
 | `MAILERLITE_API_KEY` | set it | Mirrors every new signup to MailerLite. Without it nothing is mirrored; the server says so at start. |
 | `MAILERLITE_WEBHOOK_SECRET` | set it | The secret MailerLite shows for the hub's webhook; `/api/newsletter/webhook` refuses everything while it is unset. |
-| `JOIN_SIGNING_SECRET` | set it | Netlify signs every signup that the website's proxy sends on with it (Who a limit counts, 2). The Netlify site `peopleforapause` holds the same value under the same name (a secret variable, scope Runtime, in the contexts production, deploy previews and branch deploys): change both together. Without it no signature holds, and every signup counts as a caller without Netlify; the server says so at start. |
-| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` | set them | The Discord application "PFP Hub Bot" (team "People for a Pause"), its bot, and the volunteer server. Without all four Discord is off: no page offers it, and the server says so at start. The application's OAuth2 redirects must hold `$BETTER_AUTH_URL/api/discord/callback`. |
+| `JOIN_SIGNING_SECRET` | set it | Netlify signs every signup that the website's proxy sends on with it (Who a limit counts, 2). The website's Netlify site `people-for-a-pause` holds the same value under the same name (a secret variable, scope Runtime, in the contexts production, deploy previews and branch deploys): change both together, the hub first and, once it runs, the site, so that signups count as unsigned only while the site deploys. Without it no signature holds, and every signup counts as a caller without Netlify; the server says so at start. |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` | set them | The Discord application "People for a Pause" (team "People for a Pause"), its bot, and the volunteer server. Without all four Discord is off: no page offers it, and the server says so at start. The application's OAuth2 redirects must hold `$BETTER_AUTH_URL/api/discord/callback`. |
 | `LUMA_CALENDAR_ICS` | set it | The address of the iCalendar feed of PFP's public Luma calendar, whose events the map shows (The map, 9): `https://api.lu.ma/ics/get?entity=calendar&id=cal-XeW2m73s6p0QXko`. Without it the map has no events; the server says so at start. `fixture`: the fixture's events (`lib/luma-fixture.ics`), also in production, for a production build on this machine (`npm run local -- --built` sets it; Run it locally, 7) and for the walkthrough's in CI (The walkthrough in CI). Not a secret: the feed is the one a calendar app subscribes to. |
-| `TURNSTILE_SECRET_KEY` | to turn it on | The secret of the Turnstile widget on the website's form: while it is set, `join` refuses a signup without a token that Cloudflare holds good (Who a limit counts, 7, which says how to turn it on). Set on production and on the standby since 2026-11-29; where it is unset, the server says so at start. |
+| `TURNSTILE_SECRET_KEY` | to turn it on | The secret of the Turnstile widget on the website's form: while it is set, `join` refuses a signup without a token that Cloudflare holds good (Who a limit counts, 7, which says how to turn it on). Set on production since 2026-11-29; where it is unset, the server says so at start. |
 | `MESSAGING` | to turn it on | Messaging's switch (Messaging, 3): `off`, `some` or `everyone`. Unset, it is off in production, and on for everyone anywhere else (a local stack, the seed, the tests). A value that is none of the three is off too, and the server says so at start. |
 | `MESSAGING_FOR` | with `some` | Who has messaging at `some` besides the admins: their addresses, with commas between them (Messaging, 3 and 10). |
-| `MESSAGE_EMAILS_FROM` | for messaging's emails | The address they come from: `no-reply@notify.peopleforapause.net`, on the mail subdomain (Messaging, 13), which can't be answered; the hub puts "People for a Pause" before it. Without it messaging sends no email and claims none (Messaging, 12); the server says so at start while the switch is not off. Not a secret. Set on production and on the standby since 2026-11-30, 14:27 UTC, once Resend showed the subdomain "Verified". |
+| `MESSAGE_EMAILS_FROM` | for messaging's emails | The address they come from: `no-reply@notify.peopleforapause.net`, on the mail subdomain (Messaging, 13), which can't be answered; the hub puts "People for a Pause" before it. Without it messaging sends no email and claims none (Messaging, 12); the server says so at start while the switch is not off. Not a secret. Set on production since 2026-11-30, once Resend showed the subdomain "Verified". |
 | `RAILWAY_GIT_COMMIT_SHA` | set by Railway | The commit the image was built from: `/api/health` reports it. Declared as a build argument in the `Dockerfile`. |
 | `TEST_DATABASE_URL` | tests | The database `npm test` empties; default `postgresql://postgres:postgres@localhost:5443/pfp_hub_test`. |
 
@@ -552,7 +552,7 @@ DATABASE_URL="$DATABASE_PUBLIC_URL" BETTER_AUTH_URL=https://<the hub's address> 
 
 1. Hourly: the Railway service `backup` (image `alpine:3.22`, which calls the route with `wget`, cron `0 * * * *`) posts to `/api/cron/backup` with `CRON_SECRET`, so that at most an hour of changes is lost. The route (`lib/backup.ts`, after Catalyse's backup job) runs `pg_dump --format=custom`, uploads the dump to the bucket in `B2_BUCKET` as `backups/pfp-hub-<time>.dump` (an upload that fails, as B2's occasional 503 "no tomes available" does, is tried again with a new upload URL, up to 5 times) and deletes every dump there older than 30 days, so that whom the hub deletes is gone from the backups within 30 days. The cron service's log shows each answer (`{"ok":true,"dumpKb":…,"uploaded":…,"expired":…}`).
 2. By hand: `curl -X POST -H "Authorization: Bearer $CRON_SECRET" "$HUB_URL/api/cron/backup"` (both in `~/.config/pfp-hub/.env`), or `railway cron` on the service `backup`.
-3. Besides: Railway's volume backups of the Postgres service, daily (kept 6 days) and weekly (kept 27 days), restorable in Railway's dashboard (Postgres → Backups).
+3. Railway keeps no backups of the database itself: its volume backups need Railway's Pro plan, and the workspace is on Hobby, so the hourly dumps (1) are the only ones. On Pro they are turned on in Railway's dashboard (Postgres → Backups: daily, kept 6 days; weekly, kept 27 days).
 4. Restore a dump over a database, whatever it holds, with a `pg_restore` and a `psql` of the server's major version (18). The schema goes and the dump comes in one transaction: the database is as the dump has it or, if anything fails, as it was.
 
    ```sh
@@ -568,7 +568,7 @@ DATABASE_URL="$DATABASE_PUBLIC_URL" BETTER_AUTH_URL=https://<the hub's address> 
    2. The code has to fit the dump. A container of newer code applies its migrations again when it starts. Older code starts on a newer database as if nothing were wrong (`prisma migrate deploy` finds nothing to apply, `/api/health` answers ok) while its pages that read what the migration changed answer 500. So, to go back behind a migration: first the deployment of before it, then the dump. The running server needs no restart.
    3. Tried on 2026-11-20 on local copies of production's newest dump that were migrated to v2: restored this way, each was the dump byte for byte (`pg_dump` of both), also the mix that 1 describes, with rows in v2's new tables, and one with the server of `main` at `1795811` connected, which went on without a restart and served its pages again. With an error at the end of the SQL it changed nothing.
    4. The newest dump from B2, and a try on a local copy: Moving to other hosting, 4. Tried on 2026-11-16: the newest dump, restored locally, had production's row counts, and the hub ran on it.
-5. The bucket `pfp-hub-backups` (private, encrypted by B2, EU Central in Amsterdam) is in PFP's own Backblaze account (Simon's login, since 2026-11-16). Its key `pfp-hub-backup` (Read and Write, this bucket only) is `B2_KEY_ID` and `B2_APP_KEY` on the service hub and in `~/.config/pfp-hub/.env`. A dump was 69 KB (2026-11-16), 30 days of them about 50 MB; B2's first 10 GB are free.
+5. The bucket `pfp-hub-backups` (private, encrypted by B2, EU Central in Amsterdam) is in PFP's own Backblaze account (its login in PFP's Keeper, `PFP/infra`). Its key `pfp-hub-backup-3` (Read and Write, this bucket only) is `B2_KEY_ID` and `B2_APP_KEY` on the service hub and in `~/.config/pfp-hub/.env`. A dump was 69 KB (2026-11-16), 30 days of them about 50 MB; B2's first 10 GB are free.
 6. The files sent in messages are in their own bucket alone (Messaging, 16), which no dump holds. A dump restored names the files as they stood then: one deleted since no longer opens, and the bytes of one uploaded since stay in the bucket, named by nothing.
 
 ## Newsletter
@@ -577,7 +577,7 @@ The newsletter is MailerLite (Spec 25), a mirror of `users`: `lib/newsletter.ts`
 
 1. Each new signup is added to the group "People for a Pause" (email; fields `name`, `state`, `z_i_p`) after `join` has answered, so MailerLite can neither fail nor slow a signup; a signup with a known address sends nothing. A failure is logged as `[newsletter] a signup could not be mirrored`: then run `npm run mirror-newsletter`.
 2. Measured on the account (2026-11-10): a subscriber added through the API is active at once and gets no confirmation email, and the account has no automation. If you add an automation on joining the group, it fires for every signup. Someone who unsubscribed in MailerLite cannot be added again through the API, whatever it sends (422 "This subscriber is unsubscribed and cannot be imported"); the mirror sets their flag instead. Only they can resubscribe, through a MailerLite form.
-3. An unsubscribe in MailerLite reaches the hub through the webhook `subscriber.unsubscribed` (MailerLite → Integrations → Webhooks; it signs each request with HMAC-SHA256 of the body in the header `Signature`) and sets `newsletter_unsubscribed_at` (proven on production on 2026-11-11: a TEST subscriber set to unsubscribed through MailerLite's API had the flag within a second). The route reads at most 1 MB of whatever is posted to it, before it checks the signature. A resubscribe in MailerLite does not clear it. The webhook points at `$HUB_URL/api/newsletter/webhook` (MailerLite id `203755672439882859`): change its address when the hub's address changes. A refused signature is logged as `[newsletter] webhook signature refused`. Unsubscribes the webhook missed are caught up by `npm run mirror-newsletter` (MailerLite refuses those addresses, and the mirror sets their flag).
+3. An unsubscribe in MailerLite reaches the hub through the webhook `subscriber.unsubscribed` (MailerLite → Integrations → Webhooks; it signs each request with HMAC-SHA256 of the body in the header `Signature`) and sets `newsletter_unsubscribed_at` (proven on production on 2026-11-11: a TEST subscriber set to unsubscribed through MailerLite's API had the flag within a second). The route reads at most 1 MB of whatever is posted to it, before it checks the signature. A resubscribe in MailerLite does not clear it. The webhook "pfp-hub unsubscribe 2" points at `$HUB_URL/api/newsletter/webhook` (MailerLite id `207023812049372488`): change its address when the hub's address changes. Its secret can't be changed: a new secret is a new webhook beside the old one (MailerLite calls both, and the hub refuses the one it has no secret for), then the old one deleted. A refused signature is logged as `[newsletter] webhook signature refused`. Unsubscribes the webhook missed are caught up by `npm run mirror-newsletter` (MailerLite refuses those addresses, and the mirror sets their flag).
 4. The group "Journalists" is never touched. Send newsletters to the group, never to all subscribers.
 5. A newsletter's hub button is `{$hub_link}`: `npm run newsletter-links` writes that field of every active subscriber, right before the send (a link works once, for 14 days): the hub's address for whoever is in it, a personal sign-in link for any other account (with `--invite` and `--direct-link`, one that lets a signed-up volunteer of the list in without applying), the website's signup for an address without one. It reads every value back and fails on one that does not fit. `--dry-run` counts and writes nothing; the head of `scripts/newsletter-links.ts` has the rest.
 
@@ -637,7 +637,7 @@ The privacy page (https://peopleforapause.net/privacy/) also offers deletion on 
    2. MailerLite: their subscriber, in every group (also "Journalists"), by **Forget**: MailerLite erases all their data within 30 days. (Delete would keep it.) Also someone who is only in MailerLite, not in the hub.
    3. Discord: it takes away the hub's Discord roles, so they no longer see the channels of teams and projects. They stay on the server; kick them there by hand if they ask for that.
 4. What it does not reach:
-   1. Backups: Railway's volume backups keep a copy for up to 27 days (Backups, 3), the B2 dumps for 30 days (Backups, 1). Then they are gone by themselves.
+   1. Backups: the B2 dumps keep a copy for 30 days (Backups, 1), then they are gone by themselves; Railway keeps none (Backups, 3). The old project in PauseAI Global's Railway workspace (Production) still holds the database as it stood on 2026-12-16, with Railway's backups of it, one of them without an end: whoever was in the hub then stays there until that project is deleted.
    2. Emails already sent stay in their inbox, and in Resend's log of sent emails.
    3. Their Discord messages stay; they can delete them themselves, and the server's admins can.
    4. Their message through the contact form (Formspree), and anything somebody copied out of the hub.
@@ -660,7 +660,7 @@ The limits are in `lib/join.ts` and `lib/sign-in.ts`; the counts live in the ser
 7. **Turnstile** (Cloudflare's challenge, `lib/turnstile.ts`; on since 2026-11-29, off wherever `TURNSTILE_SECRET_KEY` is unset), for what 6 lets past: a bot that runs the page's script, or a crowd of addresses that each stay within their limits, which counts kept in memory, started again by every deploy, cannot hold back. The widget on the form (most visitors see nothing of it) gives the browser a token, single-use and valid five minutes, which the form sends as `cf-turnstile-response`. After the honeypot `join` asks Cloudflare's siteverify whether it holds, naming an IPv4 visitor that Netlify names. None, or one that does not hold, is refused with a 400 (`turnstile`: the form says "Something went wrong. Please try again." and the widget makes a new token), logged as `[join] refused: Turnstile <codes>`. Where Cloudflare cannot tell (no answer within 5 s, an error of its own, a secret it refuses), the signup goes through, logged as `[turnstile] unavailable: <why>`: an outage of Cloudflare loses nobody, and a wrong secret shows in the log. Turning it on, in one go (as on 2026-11-29):
    1. PFP's own Cloudflare account (the vault's note `inventory of PFP's accounts`), Turnstile, Add widget (ours is "PFP website signup form"): the hostnames `peopleforapause.org` and `peopleforapause.net` (with their subdomains) and the website's Netlify addresses, `peopleforapause.netlify.app` and `people-for-a-pause.netlify.app`; mode Managed. Locally, Cloudflare's test keys (its docs' Testing). A deploy preview's address is none of them: its form gets no token, and its signups are refused.
    2. The website first (https://github.com/PauseAI/P4P/pull/29): the site key into its `src/config/site.ts` (`signup.turnstileSiteKey`), in the same pull request the privacy page's line below. A token that the hub does not check yet harms nothing; the other way round every signup is refused until the website has the widget.
-   3. Then the secret: into `~/.config/pfp-hub/.env` and `standby.env`, and as `TURNSTILE_SECRET_KEY` on the service `hub` in both Railway projects (Global's `pfp-hub`, and PFP's standby), each a redeploy.
+   3. Then the secret: into `~/.config/pfp-hub/.env`, and as `TURNSTILE_SECRET_KEY` on the service `hub`, a redeploy.
    4. Sign up once through https://peopleforapause.net/join: the log has `[join] created, through Netlify`, and neither `[join] refused: Turnstile` nor `[turnstile] unavailable` beside it. Turnstile's analytics in Cloudflare show what it let through and what not.
 
    The privacy page's lines (https://peopleforapause.net/privacy/), from Cloudflare's Turnstile Privacy Addendum (https://www.cloudflare.com/turnstile-privacy-policy/): Cloudflare checks that a person fills in the signup form; the browser sends it its IP address and what it says of itself, never what is typed into the form; Cloudflare tells us only whether the check was passed; and its check may set cookies of its own, which Cloudflare's current docs list for its Challenge Platform, though its announcement of 2022 said none.
@@ -689,35 +689,43 @@ Two came with the materials maker (Materials): `qrcode-generator`, which encodes
 
 ## Production
 
-The hub runs on Railway (workspace `PauseAI`, project `pfp-hub`, environment `production`): the service `hub` (this repository's `main`, deployed once CI is green), `Postgres`, and the cron service `backup` (Backups); the files sent in messages are in B2 (Messaging, 16). Address: https://hub.peopleforapause.org (`BETTER_AUTH_URL` since 2026-11-11); the Railway address https://hub-production-0884.up.railway.app still answers, and the website's proxy points there. The website (`PauseAI/P4P`) proxies its form to `/api/join` in its `netlify.toml`. Values for working against production (`DATABASE_PUBLIC_URL`, `HUB_URL`, the secrets) are in `~/.config/pfp-hub/.env`.
+The hub runs on Railway (PFP's workspace "People for a Pause", Hobby; project `pfp-hub`, environment `production`, EU West): the service `hub` (this repository's `main`, deployed once CI is green), `Postgres`, and the cron service `backup` (Backups); the files sent in messages are in B2 (Messaging, 16). Address: https://hub.peopleforapause.net (`BETTER_AUTH_URL`). https://hub.peopleforapause.org, the address until 2026-12-16, redirects there (301, path and query kept) through PFP's Netlify site `pfp-forwards` (its rules: the vault's `other-files/netlify-forwards/_redirects`); a POST is not followed through it. The Railway address https://hub-production-9076a61d.up.railway.app answers too, and `backup` calls it. The website (`peopleforapause/P4P`, PFP's Netlify site `people-for-a-pause`) proxies its form to `https://hub.peopleforapause.net/api/join` in its `netlify.toml`. Values for working against production (`DATABASE_PUBLIC_URL`, `HUB_URL`, the secrets) are in `~/.config/pfp-hub/.env`, and this checkout's Railway CLI is linked to the project. The hub's old project in PauseAI Global's Railway workspace is left there, its hub stopped and without a source, its keys revoked; `PauseAI/pfp-hub` is no longer pushed to.
 
-The repository is private since 2026-11-10 (Who a limit counts described a weakness of the signup limits, which Netlify's signature closed on 2026-11-11; whether it becomes public again is undecided). On GitHub Free that means: Actions minutes come from the org's shared 2,000 a month (CI takes about 2 minutes a run); the ruleset on `main` (no deletion, no force push) is no longer enforced, so nothing but rule 7 of `CLAUDE.md` keeps pushes off `main`; no code scanning and no secret scanning.
+The repository `peopleforapause/pfp-hub` is private (whether it becomes public is undecided). On GitHub Free that means: Actions minutes come from the organization's 2,000 a month, of which a CI run takes about 8 and the nightly walkthrough about 14, so that at December's pace they last about ten days of a month; once they are used up, no CI runs, and Railway deploys nothing until `main` is deployed by hand (Deploy). Where more minutes come from is open (the vault's item "checkpoint the old domains, Railway's second owner, the old project and CI minutes", 3). No ruleset on `main` (no deletion, no force push), so nothing but rule 7 of `CLAUDE.md` keeps pushes off `main`; no code scanning and no secret scanning.
 
 Signups before 2026-11-10 went to a Supabase project; its rows were copied into `users` on 2026-11-10 (an export lies beside the `.env`).
 
 ## Moving to other hosting
 
-How to bring the hub, and the website if it moves too, up on other accounts (a Railway project, a Netlify site and a GitHub org of PFP's own) from what Simon's machine holds: the checkouts of both repositories, `~/.config/pfp-hub/.env` and the dumps in B2 (Backups). Nothing below needs the old project. Keep the address `https://hub.peopleforapause.org` and the secrets in `.env` (on 2026-11-15 each was the value on Railway): then everyone stays signed in, the links in emails already sent keep working, and Discord's OAuth redirect, MailerLite's webhook and Resend's sender need no change. Outside the new accounts only the hub's two DNS records (8), the website's proxy (9) and the privacy page (10) change. In this order:
+How to bring the hub, and the website if it moves too, up on other accounts (a Railway project, a Netlify site, a GitHub organization) from what Simon's machine holds: the checkouts of both repositories, `~/.config/pfp-hub/.env` and the dumps in B2 (Backups). Nothing below needs the old project. It was done once, on 2026-12-16, from PauseAI Global's accounts to PFP's: the vault's note "switch checklist for the move to PFP's own infra" has each step as it ran, and what didn't work as written is mended below. Keep the address `https://hub.peopleforapause.net`: then the links in emails already sent keep working, and Discord's OAuth redirect and Resend's sender need no change. Outside the new accounts only the hub's two DNS records (8), the website's proxy if its address changes (9) and the privacy page (10) change. In this order:
 
-1. **Code**: this repository and `PauseAI/P4P` (the website). Push each checkout to a repository of the new org: `git fetch origin` while GitHub answers, then `git push <new remote> origin/main:refs/heads/main`. CI needs no secret.
-2. **A last dump**, if the old hub still answers: Backups 2. Then, if you can, `railway down --service hub` in the old project, so that nothing is written there after the dump; the website's signups fail until 9. Otherwise the newest hourly dump is it, and what was written since is lost: its signups are still the newest subscribers of MailerLite's group "People for a Pause", who can be asked to sign up again.
-3. **The project**, with the CLI logged in to the new account, in this folder. Every service goes to EU West (Amsterdam, `europe-west4-drams3a`) as before, since the privacy page names the Netherlands; if `railway environment config --json` shows a service in a second region (`multiRegionConfig`), scale that one to 0 (`<region>=0`).
+1. **Code**: this repository and `peopleforapause/P4P` (the website). Push each checkout to a repository of the new organization: `git fetch origin` while GitHub answers, then `git push <new remote> origin/main:refs/heads/main`, and the other branches the same way. CI needs no secret. The first push into an empty repository starts no CI run, so there is nothing for Railway to wait for: push `main` once more.
+2. **A last dump**, if the old hub still answers: Backups 2. Then, if you can, stop the old hub (`railway down --service hub` in the old project), so that nothing is written there after the dump, and clear the schedule of its cron service `backup`, whose runs fail from then on (`settings backup '{"cronSchedule":null}'`, with `settings` of 3 while this checkout is still linked to the old project; Railway then skips the next full hour and deploys nothing). Until 9 the website's form keeps signups in its fallback, a Google Form. Otherwise the newest hourly dump is it, and what was written since is lost: its signups are still the newest subscribers of MailerLite's group "People for a Pause", who can be asked to sign up again. To start a stopped hub again: `railway redeploy --service hub --from-source --yes`; a plain redeploy after `railway down` deploys a stale configuration and fails.
+3. **The project**, in this folder. Every service goes to EU West (Amsterdam, `europe-west4-drams3a`) and to no other region, since the privacy page names the Netherlands: `railway service scale … eu-west=1` keeps US West on a new service, so set the regions through Railway's API, as every other setting below (`railway environment edit` answered "No changes to apply" to a new cron schedule on 2026-11-16 and changed nothing). With a workspace token `railway init` and `railway link` answer "Unauthorized" (they ask for a user): then create the project with `railway api 'mutation { projectCreate(input: {name: "pfp-hub", workspaceId: "<id>"}) { id } }'` and write the link into the CLI's `~/.railway/config.json`.
 
    ```sh
    railway init --name pfp-hub --workspace "<workspace>"
+   settings() {  # settings <service> '<ServiceInstanceUpdateInput as JSON>'
+     local p; p=$(railway status --json)
+     railway api 'mutation($s:String!,$e:String!,$i:ServiceInstanceUpdateInput!){ serviceInstanceUpdate(serviceId:$s, environmentId:$e, input:$i) }' \
+       --raw-var s="$(jq -r --arg n "$1" '.services.edges[].node | select(.name == $n) | .id' <<<"$p")" \
+       --raw-var e="$(jq -r '.environments.edges[0].node.id' <<<"$p")" --var i="$2"
+   }
+   EU='{"multiRegionConfig":{"europe-west4-drams3a":{"numReplicas":1},"sfo":null}}'
    railway add --database postgres         # the service Postgres: postgres-ssl:18 with a volume
-   railway service scale --service Postgres eu-west=1
+   settings Postgres "$EU"
    railway tcp-proxy create --port 5432 --service Postgres
    # The database's public address: for 4, and as DATABASE_PUBLIC_URL in .env.
    railway variable list --service Postgres --json \
      | jq -r '"postgresql://\(.PGUSER):\(.PGPASSWORD)@\(.RAILWAY_TCP_PROXY_DOMAIN):\(.RAILWAY_TCP_PROXY_PORT)/\(.PGDATABASE)"'
    ```
 
-4. **The database from the newest dump**: download it, then restore it into the new database (its address from 3) with a `pg_restore` of the server's major version. `pg_restore` says nothing when it succeeds; into a database that has the dump's schema already it replaces it (tried on 2026-11-15); into one that has changed since, restore by Backups, 4.
+   Check each service's regions with `railway environment config --json` (`multiRegionConfig`).
+4. **The database from the newest dump**: download it, then restore it into the new database (its address from 3) by Backups, 4, whatever the database holds.
 
    ```sh
    set -a; . ~/.config/pfp-hub/.env; set +a
-   mkdir -p /tmp/pfp-restore && cd /tmp/pfp-restore
+   umask 077; mkdir -p /tmp/pfp-restore && cd /tmp/pfp-restore
    AUTH=$(curl -fsS -u "$B2_KEY_ID:$B2_APP_KEY" https://api.backblazeb2.com/b2api/v2/b2_authorize_account)
    TOKEN=$(jq -r .authorizationToken <<<"$AUTH"); API=$(jq -r .apiUrl <<<"$AUTH"); DL=$(jq -r .downloadUrl <<<"$AUTH")
    BUCKET_ID=$(curl -fsS -H "Authorization: $TOKEN" -H 'Content-Type: application/json' "$API/b2api/v2/b2_list_buckets" \
@@ -727,64 +735,59 @@ How to bring the hub, and the website if it moves too, up on other accounts (a R
      -d "$(jq -nc --arg b "$BUCKET_ID" '{bucketId: $b, prefix: "backups/", maxFileCount: 10000}')" \
      | jq -er '.files | max_by(.uploadTimestamp) | .fileName')
    echo "$NAME"   # backups/pfp-hub-<UTC time>.dump: is it the time you expect?
-   curl -fsS -H "Authorization: $TOKEN" -o latest.dump "$DL/file/$B2_BUCKET/$NAME"
-   docker run --rm --network host -v "$PWD":/backup postgres:18 \
-     pg_restore --clean --if-exists --no-owner -d "<the database's address>" /backup/latest.dump
+   curl -fsS -H "Authorization: $TOKEN" -o latest.dump "$DL/file/$B2_BUCKET/$NAME"   # if the download host fails: "$API/file/…"
+   head -c 5 latest.dump; echo   # PGDMP, else stop: Backups, 4 on an empty file drops the schema and restores nothing
    ```
 
-   Then `rm -rf /tmp/pfp-restore`: a dump holds everyone's details. Without `.env`: in the Backblaze account, Application Keys → a new key for the bucket, Read and Write (the backup lists, writes and deletes; a restore reads); or Browse Files → `backups/` → the newest → Download.
+   Then Backups, 4, in this folder, with `PGURL` the new database's address, and `rm -rf /tmp/pfp-restore`: a dump holds everyone's details. Without `.env`: in the Backblaze account, Application Keys → a new key for the bucket, Read and Write (the backup lists, writes and deletes; a restore reads); or Browse Files → `backups/` → the newest → Download. On 2026-12-16 the download host (`f003.backblazeb2.com`) failed the TLS handshake from Simon's machine, and the API host served the same file with the same token.
 
    To try a dump without touching production, restore it into a local Postgres and run the hub on it, in a shell that has not loaded `.env` (with its keys the local hub would mail people and change their Discord roles):
 
    ```sh
    docker run -d --name pfp-restore -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=railway -p 127.0.0.1:5444:5432 postgres:18
    until docker exec pfp-restore pg_isready -h 127.0.0.1 -U postgres -q; do sleep 1; done
-   # the docker run … pg_restore above, with -d postgresql://postgres:postgres@127.0.0.1:5444/railway; then, in this folder:
+   # Backups, 4, with PGURL=postgresql://postgres:postgres@127.0.0.1:5444/railway; then, in this folder:
    export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5444/railway \
      BETTER_AUTH_URL=http://localhost:3000 BETTER_AUTH_SECRET=restore-test
    npx prisma migrate deploy     # "No pending migrations to apply."
    npm run sign-in-link -- <an admin's address>
    npm run dev
-   docker rm -f pfp-restore      # afterwards, with /tmp/pfp-restore
+   docker rm -f -v pfp-restore   # afterwards, with /tmp/pfp-restore; without -v the data stays in the container's volume
    ```
 
-5. **The service hub**, with its variables (6) before its first deploy; its settings are those of Deploy.
+5. **The service hub**, with its variables (6) before its first deploy; its settings are those of Deploy. `dockerfilePath` makes Railway build the `Dockerfile` (the API has no builder `DOCKERFILE`); the deploy once CI is green is the service's deployment trigger, which `railway environment edit` does not change.
 
    ```sh
    railway add --service hub
-   railway service scale --service hub eu-west=1
-   # Settings through Railway's API: `railway environment edit` answered "No changes to apply"
-   # to a new cron schedule on 2026-11-16 and changed nothing.
-   settings() {  # settings <service> '<ServiceInstanceUpdateInput as JSON>'
-     local p; p=$(railway status --json)
-     railway api 'mutation($s:String!,$e:String!,$i:ServiceInstanceUpdateInput!){ serviceInstanceUpdate(serviceId:$s, environmentId:$e, input:$i) }' \
-       --raw-var s="$(jq -r --arg n "$1" '.services.edges[].node | select(.name == $n) | .id' <<<"$p")" \
-       --raw-var e="$(jq -r '.environments.edges[0].node.id' <<<"$p")" --var i="$2"
-   }
-   settings hub '{"builder":"DOCKERFILE","dockerfilePath":"Dockerfile","healthcheckPath":"/api/health","healthcheckTimeout":300,"restartPolicyType":"ON_FAILURE","restartPolicyMaxRetries":10,"drainingSeconds":10}'
+   settings hub "$EU"
+   settings hub '{"dockerfilePath":"Dockerfile","healthcheckPath":"/api/health","healthcheckTimeout":300,"restartPolicyType":"ON_FAILURE","restartPolicyMaxRetries":10,"drainingSeconds":10}'
    # the variables (6), then:
    railway service source connect --repo <org>/pfp-hub --branch main --service hub
-   railway environment edit --service-config hub source.checkSuites true   # deploys once CI is green: check that it took
-   railway domain --service hub --port 3000                         # a *.up.railway.app address, for 9
-   railway domain hub.peopleforapause.org --service hub --port 3000  # prints the records for 8
+   # deploy once CI is green: the service's trigger, then the trigger set to wait for CI
+   railway api 'query($p:String!,$e:String!,$s:String!){ deploymentTriggers(projectId:$p, environmentId:$e, serviceId:$s) { edges { node { id } } } }' \
+     --raw-var p=<project id> --raw-var e=<environment id> --raw-var s=<hub's service id>     # all three in `railway status --json`
+   railway api 'mutation($i:String!){ deploymentTriggerUpdate(id:$i, input:{checkSuites:true}) { id checkSuites } }' --raw-var i=<the trigger's id>
+   railway domain --service hub --port 3000                         # a *.up.railway.app address
+   railway domain hub.peopleforapause.net --service hub --port 3000  # prints the records for 8
    ```
 
-   Check every setting with `railway environment config --json`. Without GitHub: `railway up --service hub --ci` from this checkout; `/api/health` then reports `"commit":null`. The container migrates at start, which on the restored database does nothing.
+   An address goes to a new service only once whatever holds it lets go: remove it from the old service first (Settings → Networking), or Railway's support releases it after a TXT record. Its records are both new. Check every setting with `railway environment config --json`, and that a push to `main` deploys once CI is green. Without GitHub: `railway up --service hub --ci` from this checkout; `/api/health` then reports `"commit":null`. The container migrates at start, which on the restored database does nothing.
 6. **The variables of hub**:
 
    | Variable | Value |
    | --- | --- |
    | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
-   | `PORT`, `BETTER_AUTH_URL`, `HUB_LIVE` | `3000`, `https://hub.peopleforapause.org`, `true` |
-   | `BETTER_AUTH_SECRET`, `CRON_SECRET`, `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, `JOIN_SIGNING_SECRET` | `.env`. If lost, new ones (`openssl rand -base64 32`, `JOIN_SIGNING_SECRET` `openssl rand -hex 32`): a new `BETTER_AUTH_SECRET` signs everyone out, a new `JOIN_SIGNING_SECRET` goes to the Netlify site too (9). |
-   | `RESEND_API_KEY`, `MAILERLITE_API_KEY` | `.env`; if lost, a new key at Resend (API Keys, sending access) or MailerLite (Integrations → API). |
-   | `MAILERLITE_WEBHOOK_SECRET` | `.env`; if lost, MailerLite → Integrations → Webhooks → "pfp-hub unsubscribe" (Newsletter 3) shows it. |
-   | `RESEND_WEBHOOK_SECRET` | `.env`; if lost, Resend → Webhooks → the hub's webhook (What the hub emails, 6) shows it. A new hub on a new address gets a new webhook. |
-   | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` | `.env`; if lost, the Discord developer portal, application "PFP Hub Bot" (team "People for a Pause"): OAuth2 for the id and a new secret, Bot → Reset Token; the server's id is `1553801101848092752`. |
+   | `PORT`, `BETTER_AUTH_URL`, `HUB_LIVE` | `3000`, `https://hub.peopleforapause.net`, `true` |
+   | `BETTER_AUTH_SECRET`, `CRON_SECRET`, `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, `JOIN_SIGNING_SECRET` | `.env`, or new ones (12; `openssl rand -base64 32`, `JOIN_SIGNING_SECRET` `openssl rand -hex 32`): a new `BETTER_AUTH_SECRET` signs everyone out, a new `JOIN_SIGNING_SECRET` goes to the Netlify site too (9). |
+   | `RESEND_API_KEY`, `MAILERLITE_API_KEY` | `.env`, or a new key at Resend (API Keys, sending access, all domains) or MailerLite (Integrations → API). |
+   | `MAILERLITE_WEBHOOK_SECRET` | `.env`; MailerLite → Integrations → Webhooks → "pfp-hub unsubscribe 2" (Newsletter 3) shows it. A new secret is a new webhook (Newsletter, 3). |
+   | `RESEND_WEBHOOK_SECRET` | `.env`; Resend → Webhooks → the hub's webhook (What the hub emails, 6) shows it. A new hub on a new address, or a new secret, gets a new webhook. |
+   | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` | `.env`, or from the Discord developer portal, application "People for a Pause" (team "People for a Pause"): OAuth2 for the id and Reset Secret, Bot → Reset Token; the server's id is `1553801101848092752`. |
    | `B2_KEY_ID`, `B2_APP_KEY`, `B2_BUCKET` | `.env` (Backups). |
    | `B2_FILES_KEY_ID`, `B2_FILES_APP_KEY`, `B2_FILES_BUCKET` | `.env` (Messaging, 16). |
+   | `TURNSTILE_SECRET_KEY` | `.env`, or Cloudflare → Turnstile → the widget (Who a limit counts, 7). |
    | `LUMA_CALENDAR_ICS` | The feed's address (Environment). |
-   | `MESSAGING`, `MESSAGING_FOR` | As the hub that runs has them (Environment; Messaging, 3): without `MESSAGING` messaging is off. |
+   | `MESSAGING`, `MESSAGING_FOR`, `MESSAGE_EMAILS_FROM` | As the hub that runs has them (Environment; Messaging, 3 and 13): without `MESSAGING` messaging is off. |
 
    Set them without printing a value:
 
@@ -792,35 +795,36 @@ How to bring the hub, and the website if it moves too, up on other accounts (a R
    set -a; . ~/.config/pfp-hub/.env; set +a
    for k in BETTER_AUTH_SECRET CRON_SECRET NEXT_SERVER_ACTIONS_ENCRYPTION_KEY JOIN_SIGNING_SECRET RESEND_API_KEY \
      MAILERLITE_API_KEY MAILERLITE_WEBHOOK_SECRET RESEND_WEBHOOK_SECRET DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET DISCORD_BOT_TOKEN DISCORD_GUILD_ID B2_KEY_ID B2_APP_KEY B2_BUCKET \
-     B2_FILES_KEY_ID B2_FILES_APP_KEY B2_FILES_BUCKET; do
+     B2_FILES_KEY_ID B2_FILES_APP_KEY B2_FILES_BUCKET TURNSTILE_SECRET_KEY; do
      printf %s "${!k}" | railway variable set "$k" --stdin --service hub --skip-deploys
    done
    railway variable set 'DATABASE_URL=${{Postgres.DATABASE_URL}}' PORT=3000 \
-     BETTER_AUTH_URL=https://hub.peopleforapause.org HUB_LIVE=true --service hub --skip-deploys
+     BETTER_AUTH_URL=https://hub.peopleforapause.net HUB_LIVE=true --service hub --skip-deploys
    ```
 
+   A plain `railway redeploy --service hub --yes` of a running hub takes up variables set since with `--skip-deploys`; `railway variable delete` deploys nothing by itself.
 7. **The service backup**:
 
    ```sh
    railway add --service backup --image alpine:3.22 \
      --variables 'CRON_SECRET=${{hub.CRON_SECRET}}' --variables 'HUB_URL=https://${{hub.RAILWAY_PUBLIC_DOMAIN}}'
-   railway service scale --service backup eu-west=1
+   settings backup "$EU"
    START=$(cat <<'SH'
    sh -c 'wget -qO- -T 300 --post-data= --header "Authorization: Bearer $CRON_SECRET" "$HUB_URL/api/cron/backup"'
    SH
    )
-   settings backup "$(jq -nc --arg c "$START" '{startCommand: $c, cronSchedule: "0 * * * *", restartPolicyType: "NEVER"}')"   # settings: 5
+   settings backup "$(jq -nc --arg c "$START" '{startCommand: $c, cronSchedule: "0 * * * *", restartPolicyType: "NEVER"}')"   # settings: 3
    railway cron list --service backup   # "Schedule: 0 * * * *"
    ```
 
-8. **DNS**, at Namecheap (both domains on its BasicDNS, `dns1`/`dns2.registrar-servers.com`). The records:
-   1. The hub: on peopleforapause.org, CNAME `hub` → `rq0l00yb.up.railway.app.` and TXT `_railway-verify.hub` (`railway-verify=…`). A move changes both, to what `railway domain hub.peopleforapause.org` printed (5); nothing else changes for the hub.
-   2. The website, on both domains: A `@` → `75.2.60.5` and `99.83.231.61` (Netlify's load balancer, the same for every site) and CNAME `www` → `peopleforapause.netlify.app.`. A new Netlify site changes the two `www` records to its own `<name>.netlify.app.`.
-   3. Mail, unchanged by a move: both domains are alias domains of PFP's Google Workspace, whose groups hello@ and press@ and users take their mail: on both MX `smtp.google.com`, TXT `google-site-verification=…`, DKIM `google._domainkey` and SPF `v=spf1 include:_spf.mlsend.com include:_spf.google.com ~all` (pfpai.org's also includes `spf.privateemail.com`, of its old mailboxes); on both a TXT `mailerlite-domain-verification=…` and `_dmarc` `v=DMARC1; p=none;`.
-   4. Resend, on both domains and on peopleforapause.net, from which the hub sends (messaging from notify.peopleforapause.net): TXT `resend._domainkey` (DKIM) and CNAME `send` → `send.forge.rmta.net.`. They belong to the Resend account, not to the hosting: only a new Resend account brings new ones.
-9. **The website.** Its proxy in `netlify.toml` (P4P) sends `/api/join` to `https://hub-production-0884.up.railway.app/api/join`, the old project's address: point it at the new one (5) either way, since while the old project runs, the website's signups land there. If the website moves too: a Netlify site from `<org>/P4P` (the build is in `netlify.toml`: `npm run build`, publish `dist`; Node from `.nvmrc`; the adapter makes `/api/next-event` a function), or `netlify deploy --build --prod` from the checkout without GitHub. Its one variable: `JOIN_SIGNING_SECRET`, the hub's value, secret, scope Runtime, in every deploy context (`signed` on the proxy needs it; Who a limit counts, 2). Its domains: `peopleforapause.org` (primary), `www.peopleforapause.org`, `pfpai.org`, `www.pfpai.org`; while a domain is still on another team's site, Netlify asks for a TXT record `netlify-challenge` first. Then 8.2. To check: sign up once on peopleforapause.org/join; the hub's log says `[join] created, through Netlify` (Who a limit counts, 4).
-10. **The privacy page** (`src/content/pages/privacy.md` in P4P, "The services we use"): Railway's line says the account belongs to PauseAI Global and that its administrators can access the database. Say whose account it is now, and the region if it changed; the same for any other service that changed hands; then the date at its top.
-11. **Checks**: `https://hub.peopleforapause.org/api/health` reports the commit; a sign-in link (Deploy) signs you in; 9's signup arrives; after `railway cron run --service backup --yes` the cron's log shows `"uploaded":"backups/…"`. Then update Production, above.
-12. **If the old project keeps running**, it keeps the keys: give the new project new B2 application keys and delete the old ones (Backblaze → Application Keys), else the old hub's hourly dumps land in the bucket and the newest dump is no longer the hub's, and the old hub deletes in the files' bucket the files that its own database lets go. Then new keys for Resend, MailerLite and the Discord bot, and the old ones revoked.
+8. **DNS**, at Namecheap, on its BasicDNS (`dns1`/`dns2.registrar-servers.com`): peopleforapause.net in Simon's account; the old domains peopleforapause.org and pfpai.org in PauseAI Global's, where Simon can change their records (the vault's note "DNS records of PFP's old domains" lists them all). The records:
+   1. The hub: on peopleforapause.net, CNAME `hub` → `tgkljqse.up.railway.app.` and TXT `_railway-verify.hub` (`railway-verify=…`). A move changes both, to what `railway domain hub.peopleforapause.net` printed (5); nothing else changes for the hub. On peopleforapause.org, CNAME `hub` → `pfp-forwards.netlify.app.`, the redirect of Production, which a move of the hub leaves as it is.
+   2. The website: on all three domains A `@` → `75.2.60.5` and `99.83.231.61` (Netlify's load balancer, the same for every site); `www` on peopleforapause.net the same two A records, on the old domains CNAME `www` → `people-for-a-pause.netlify.app.`. A new Netlify site changes the two CNAMEs to its own `<name>.netlify.app.`.
+   3. Mail, unchanged by a move: peopleforapause.net is PFP's Google Workspace, and the old domains are alias domains of it, whose groups hello@ and press@ and users take their mail: on each MX `smtp.google.com`, TXT `google-site-verification=…`, DKIM `google._domainkey` and SPF with `include:_spf.google.com`, and `_dmarc` `v=DMARC1; p=none;`.
+   4. Resend, on peopleforapause.net, from which the hub sends (messaging from notify.peopleforapause.net; the old domains still have them, no longer needed): TXT `resend._domainkey` (DKIM) and CNAME `send` → `send.forge.rmta.net.`. They belong to the Resend account, not to the hosting: only a new Resend account brings new ones.
+9. **The website.** Its proxy in `netlify.toml` (P4P) sends `/api/join` to `https://hub.peopleforapause.net/api/join`, the hub's own address, so a move of the hub that keeps the address changes nothing here. If the website moves too: a Netlify site from `<org>/P4P` on Netlify's Pro plan (Free and Personal can neither build from an organization's private repository nor hold a secret or scoped variable; the build is in `netlify.toml`: `npm run build`, publish `dist`; Node from `.nvmrc`; the adapter makes `/api/next-event` a function), or `netlify deploy --build --prod` from the checkout without GitHub. Its one variable: `JOIN_SIGNING_SECRET`, the hub's value, secret, scope Runtime, in every deploy context (`signed` on the proxy needs it; Who a limit counts, 2). Its domains: `peopleforapause.net` (primary) and `www.peopleforapause.net`, and as aliases `peopleforapause.org`, `www.peopleforapause.org`, `pfpai.org` and `www.pfpai.org`, which its `netlify.toml` redirects (301) to the same path on peopleforapause.net. Netlify gives an address to one site: a site of another team keeps it until it is removed there, or until Netlify's support releases it after a TXT record `verified-for-netlify` (untried). Netlify's certificate may take a new name only once the domains are saved again (the same PATCH), or after "Renew now" on the site's HTTPS tab. Then 8.2. To check: sign up once on peopleforapause.net/join; the hub's log says `[join] created, through Netlify` (Who a limit counts, 4).
+10. **The privacy page** (`src/content/pages/privacy.md` in P4P, "The services we use"): it says whose account each service is and where its servers are (Railway's: "The account is ours", the Netherlands). Change what the move changed, then the date at its top.
+11. **Checks**: `https://hub.peopleforapause.net/api/health` reports the commit; a sign-in link (Deploy) signs you in, and its mail passes SPF, DKIM and DMARC; 9's signup arrives; after `railway cron run --service backup --yes` the cron's log shows `"uploaded":"backups/…"`; `npm run email-alert-test -- --through-resend` reaches the admins on Discord. Then update Production, above.
+12. **Keys.** Wherever somebody else can still read the old project (its workspace's members, a token of theirs), every key is new and the old one revoked once the new hub runs: B2's (else the old hub's hourly dumps land in the bucket and the newest dump is no longer the hub's, and the old hub deletes in the files' bucket the files that its own database lets go), Resend's and MailerLite's, the Discord bot's token and client secret, `BETTER_AUTH_SECRET`, `CRON_SECRET`, `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` and, once the website's addresses are all on the new site, `JOIN_SIGNING_SECRET` on both sides (Environment). A webhook's secret changes only with a new webhook, made beside the old one, which goes once the new hub runs (Newsletter, 3; What the hub emails, 6). Then take the old hub's source away (`railway service source disconnect --service hub` in the old project), since a push to its repository would start it again.
 
-Without the DNS of peopleforapause.org the hub can run on another address, but whatever names it changes: `BETTER_AUTH_URL` (everyone signs in again, and the links in emails already sent stop working), the Discord application's OAuth2 redirect `<address>/api/discord/callback`, MailerLite's webhook (Newsletter 3) and the website's proxy.
+Without the DNS of peopleforapause.net the hub can run on another address, but whatever names it changes: `BETTER_AUTH_URL` (everyone signs in again, and the links in emails already sent stop working), the Discord application's OAuth2 redirect `<address>/api/discord/callback`, MailerLite's webhook (Newsletter 3), Resend's (What the hub emails, 6) and the website's proxy.
