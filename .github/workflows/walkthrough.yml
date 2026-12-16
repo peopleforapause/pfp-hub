@@ -28,7 +28,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           main=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
-          live=$(curl -sf --max-time 20 https://hub.peopleforapause.org/api/health | jq -r '.commit // empty' || true)
+          live=$(curl -sf --max-time 20 https://hub.peopleforapause.net/api/health | jq -r '.commit // empty' || true)
           if [ "${{ github.sha }}" = "$main" ] && [ "${{ github.sha }}" != "$live" ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
             echo "Skipped: production does not run ${{ github.sha }} yet (it runs ${live:-nothing that answered})." >> "$GITHUB_STEP_SUMMARY"

@@ -44,8 +44,8 @@ describe('Markdown', () => {
     expect(html('[Getting started](/s/getting-started)')).toContain('href="/s/getting-started"')
     expect(html('[Step 2](/s/town-halls/2)')).toContain('href="/s/town-halls/2"')
     expect(html('[Your hub](/)')).toContain('href="/"')
-    expect(html('[Write us](mailto:hello@peopleforapause.org)')).toContain(
-      'href="mailto:hello@peopleforapause.org"',
+    expect(html('[Write us](mailto:hello@peopleforapause.net)')).toContain(
+      'href="mailto:hello@peopleforapause.net"',
     )
   })
 
@@ -89,7 +89,7 @@ describe('Markdown', () => {
       'https://example.org/photo.jpg',
       '/photos/dc-crowd-wide.jpg',
       '/api/pictures/aPictureOfTheHub_12345?x',
-      'https://hub.peopleforapause.org/api/pictures/aPictureOfTheHub_12345',
+      'https://hub.peopleforapause.net/api/pictures/aPictureOfTheHub_12345',
     ]) {
       const out = html(`![A group photo](${src})`)
       expect(out, src).not.toContain('<img')

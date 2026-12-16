@@ -13,12 +13,12 @@ export const MAX_QR_CODES = 4
 export const QR_LABEL_MAX = 32
 export const QR_URL_MAX = 200
 
-/** An email address alone, like "hello@peopleforapause.org". */
+/** An email address alone, like "hello@peopleforapause.net". */
 const EMAIL = /^[^\s@/?#:]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i
 
 /**
- * Adds https:// when a volunteer types a bare address like "peopleforapause.org/join", and mailto: when they type an
- * email address like "hello@peopleforapause.org".
+ * Adds https:// when a volunteer types a bare address like "peopleforapause.net/join", and mailto: when they type an
+ * email address like "hello@peopleforapause.net".
  */
 export function normaliseUrl(input: string): string {
   const trimmed = input.trim()
@@ -29,7 +29,7 @@ export function normaliseUrl(input: string): string {
 
 /**
  * Whether `input` is an email link a phone can open: an email address, alone or after mailto:, which may be followed
- * by a subject or body, like "mailto:hello@peopleforapause.org?subject=Flyers".
+ * by a subject or body, like "mailto:hello@peopleforapause.net?subject=Flyers".
  */
 export function isEmailLink(input: string): boolean {
   const trimmed = input.trim()
@@ -45,7 +45,7 @@ export function isQrLink(input: string): boolean {
 
 /**
  * Whether `input` looks like a web address a phone can open: no spaces, and a host name with a dot in it, like
- * "peopleforapause.org/join". Catches typos and pasted sentences before they become a code that goes nowhere.
+ * "peopleforapause.net/join". Catches typos and pasted sentences before they become a code that goes nowhere.
  */
 export function isWebAddress(input: string): boolean {
   const trimmed = input.trim()

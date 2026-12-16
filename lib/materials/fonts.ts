@@ -4,7 +4,7 @@
 /**
  * The two typefaces the designs are drawn in: the website's and the hub's (public/fonts/, which
  * app/layout.tsx gives the pages under names of its own), Schibsted Grotesk for headings, buttons
- * and links, Source Serif 4 for running text, as on peopleforapause.org. Both are variable fonts:
+ * and links, Source Serif 4 for running text, as on peopleforapause.net. Both are variable fonts:
  * one file each holds every weight. A canvas draws text in a font only once it has loaded (until
  * then in a fallback), so a tool loads them before it draws (`loadFonts`).
  */

@@ -28,7 +28,7 @@ describe('signing in at once, as npm run local does', () => {
 
   it('never at an address beyond this machine', () => {
     for (const url of [
-      'https://hub.peopleforapause.org',
+      'https://hub.peopleforapause.net',
       'https://hub-production-0884.up.railway.app',
       'http://localhost.example.com',
       'http://192.168.1.5:3000',
