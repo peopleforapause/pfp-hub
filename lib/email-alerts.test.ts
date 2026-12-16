@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPerson } from '@/test/factories'
 import { outbox } from '@/test/outbox'
 import { POST } from '@/app/api/resend/webhook/route'
@@ -172,6 +172,26 @@ describe('Resend’s webhook', () => {
     expect(sent[0].content).toContain('a test email of the hub to it bounced for good (bounce)')
     // Nobody of the hub has the address: the email at Resend shows whom.
     expect(sent[0].content).toContain('https://resend.com/emails/e-1')
+  })
+
+  it('only logs a welcome email’s bounce for good, and tells of its complaint', async () => {
+    await admins()
+    const logged = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const welcome = { tags: { kind: 'welcome' } }
+    await post(
+      event('email.bounced', 'x@example.org', {
+        ...welcome,
+        bounce: { type: 'Permanent', subType: 'General' },
+      }),
+    )
+    expect(sent).toEqual([])
+    expect(logged).toHaveBeenCalledWith(
+      expect.stringContaining('[email-alert] (only logged) **Resend will send no more'),
+    )
+    logged.mockRestore()
+    await post(event('email.complained', 'x@example.org', welcome))
+    expect(sent).toHaveLength(1)
+    expect(sent[0].content).toContain('a welcome email of the hub to it was marked as spam')
   })
 
   it('refuses what Resend did not sign, or signed long ago', async () => {

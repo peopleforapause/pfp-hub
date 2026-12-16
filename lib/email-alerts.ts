@@ -16,7 +16,7 @@ import { allow } from './rate-limit'
 // 2. Resend will send no more to an address: after a spam complaint or a bounce for good it
 //    suppresses it, for every email of the hub. Its webhook (`/api/resend/webhook`) tells of
 //    each, and the message says which email it was, how, a link to whom it concerns and how to
-//    lift it (`handleResendWebhook`).
+//    lift it (`handleResendWebhook`). A welcome email's bounce is only logged (`onlyLogged`).
 // No message names a person or their address: the link leads to their profile, which only an
 // admin sees whole. Each message is logged too, as `[email-alert] …`, which is where it stands
 // while Discord is off or no admin has connected it.
@@ -131,6 +131,15 @@ export async function suppressionAlert(event: ResendEvent): Promise<string | nul
   )
 }
 
+/**
+ * Whether a suppression is only logged, and no admin is told: the welcome email is the first
+ * the hub sends a person, so one that bounced for good leaves nobody to ask (an address
+ * mistyped or made up on the public signup form).
+ */
+function onlyLogged(event: ResendEvent): boolean {
+  return suppressionBy(event) === 'bounce' && kindOf(event.data?.tags) === 'welcome'
+}
+
 /** A webhook's body: far above one event's. */
 const MAX_BODY_BYTES = 256 * 1024
 /** How far a signature's time may be from now: Svix's own tolerance, against replays. */
@@ -177,6 +186,7 @@ export async function handleResendWebhook(request: Request): Promise<Response> {
     return Response.json({ ok: false }, { status: 400 })
   }
   const text = await suppressionAlert(event)
-  if (text) await alertCoreTeam(text)
+  if (text && onlyLogged(event)) console.warn(`[email-alert] (only logged) ${text}`)
+  else if (text) await alertCoreTeam(text)
   return Response.json({ ok: true })
 }
