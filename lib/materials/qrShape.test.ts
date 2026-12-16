@@ -6,7 +6,7 @@ import { qrMatrix } from './qr'
 import { MARK_4, MARK_BOX, MARK_P, markPlacement, QR_INK, qrShape, qrSvg } from './qrShape'
 import { NAVY, RED } from './themes'
 
-const target = 'https://peopleforapause.org'
+const target = 'https://peopleforapause.net'
 
 /** Dark modules outside the three 7x7 corner marks. */
 function dataModules(text: string): number {
@@ -64,7 +64,7 @@ describe('qrShape', () => {
     expect(shape.dots.some(corner)).toBe(false)
   })
 
-  it.each(['https://asdd.com', target, `https://peopleforapause.org/${'a'.repeat(150)}`])(
+  it.each(['https://asdd.com', target, `https://peopleforapause.net/${'a'.repeat(150)}`])(
     "leaves the same hairline between the logo and the nearest dots for %s, whatever the code's density",
     (link) => {
       const shape = qrShape(link, 1000, true)

@@ -42,11 +42,11 @@ const LONG: Values = {
   lastName: 'Vanderbilt-Wolfeschlegelsteinhausen',
   title: 'National Coordinator for Policy, Lobbying and Volunteer Outreach',
   emailAbove: 'Write to me any time, day or night, at this address',
-  email: 'maximiliana.vanderbilt-wolfeschlegelsteinhausen@peopleforapause.org',
+  email: 'maximiliana.vanderbilt-wolfeschlegelsteinhausen@peopleforapause.net',
   emailBelow: 'to connect in Greater Asheville and the Mountains',
   phone: '+1 (828) 555-0142 ext. 12345',
   qrHeading: 'Join People for a Pause today, please',
-  qr: 'https://peopleforapause.org/join',
+  qr: 'https://peopleforapause.net/join',
 }
 
 const FILLED: Values = {
@@ -54,7 +54,7 @@ const FILLED: Values = {
   firstName: 'Jordan',
   lastName: 'Whitfield',
   title: 'Group lead',
-  email: 'jordan@peopleforapause.org',
+  email: 'jordan@peopleforapause.net',
   emailBelow: 'to connect in the Asheville area',
 }
 
@@ -65,7 +65,7 @@ const ORG: Values = {
   ...cardDefaults(),
   title: 'For a global pause on superhuman AI',
   emailAbove: 'Email us at',
-  email: 'hello@peopleforapause.org',
+  email: 'hello@peopleforapause.net',
   emailBelow: '',
 }
 
@@ -74,7 +74,7 @@ const PLAIN: Values = {
   ...FILLED,
   emailAbove: '',
   emailBelow: '',
-  email: 'maximiliana.vanderbilt@peopleforapause.org',
+  email: 'maximiliana.vanderbilt@peopleforapause.net',
   phone: '+1 (212) 555-0199',
 }
 
@@ -162,7 +162,7 @@ describe('emailParts', () => {
   it.each([
     ['', { local: '', domain: '' }],
     ['jordan', { local: 'jordan', domain: '' }],
-    ['  jordan@peopleforapause.org ', { local: 'jordan', domain: '@peopleforapause.org' }],
+    ['  jordan@peopleforapause.net ', { local: 'jordan', domain: '@peopleforapause.net' }],
     ['sam@pfp-dc.org', { local: 'sam', domain: '@pfp-dc.org' }],
   ])('splits %j', (email, parts) => {
     expect(emailParts(email)).toEqual(parts)
@@ -171,13 +171,13 @@ describe('emailParts', () => {
 
 describe('isEmail', () => {
   it.each([
-    'jordan@peopleforapause.org',
+    'jordan@peopleforapause.net',
     'anne@pfp.example',
     'sam@pfp-dc.org',
     'me.too+cards@gmail.com',
   ])('accepts %s, whatever the domain', (email) => expect(isEmail(email)).toBe(true))
 
-  it.each(['', 'jordan', 'jordan@', '@peopleforapause.org', 'jordan@pfp', 'jor dan@pfp.org'])(
+  it.each(['', 'jordan', 'jordan@', '@peopleforapause.net', 'jordan@pfp', 'jor dan@pfp.org'])(
     'rejects %j',
     (email) => expect(isEmail(email)).toBe(false),
   )
@@ -195,7 +195,7 @@ describe('cardMissing', () => {
     expect(cardMissing(FILLED)).toBeNull()
     expect(cardMissing(ORG)).toBeNull()
     const bare = Object.fromEntries(CARD_FIELDS.map((f) => [f.key, '']))
-    expect(cardMissing({ ...bare, email: 'hello@peopleforapause.org' })).toBeNull()
+    expect(cardMissing({ ...bare, email: 'hello@peopleforapause.net' })).toBeNull()
   })
 })
 
@@ -267,19 +267,19 @@ describe('cards', () => {
     const texts = (values: Values) => navyLines(values).map((i) => i.text)
     expect(texts(FILLED)).toEqual([
       'Email me at',
-      'jordan@peopleforapause.org',
+      'jordan@peopleforapause.net',
       'to connect in the',
       'Asheville area',
     ])
     const other = texts({ ...FILLED, email: 'anne@pfp.example' })
     expect(other).toContain('anne@pfp.example')
-    expect(other.join(' ')).not.toContain('peopleforapause.org')
+    expect(other.join(' ')).not.toContain('peopleforapause.net')
   })
 
   it('prints whatever is typed above and below the email, and nothing where they are empty', () => {
-    expect(navyLines(ORG).map((i) => i.text)).toEqual(['Email us at', 'hello@peopleforapause.org'])
+    expect(navyLines(ORG).map((i) => i.text)).toEqual(['Email us at', 'hello@peopleforapause.net'])
     const plain = { ...FILLED, emailAbove: '', emailBelow: '' }
-    expect(navyLines(plain).map((i) => i.text)).toEqual(['jordan@peopleforapause.org'])
+    expect(navyLines(plain).map((i) => i.text)).toEqual(['jordan@peopleforapause.net'])
   })
 
   it('wraps a long line above or below the email evenly, with no word left alone', () => {
@@ -301,13 +301,13 @@ describe('cards', () => {
     const lines = navyLines(PLAIN)
     const phone = lines.find((i) => i.text === PLAIN.phone)
     const above = lines[lines.indexOf(phone!) - 1]
-    expect(above.text).toBe('@peopleforapause.org')
+    expect(above.text).toBe('@peopleforapause.net')
     // Half a line more than the lines above it are apart.
     expect(phone!.y - above.y).toBeGreaterThan(above.size * 1.5 * 1.25)
   })
 
   it.each([
-    'firstname.lastname@peopleforapause.org',
+    'firstname.lastname@peopleforapause.net',
     'christopher.montgomery-wellington@pfp-dc.org',
     'a.very.long.personal.address.for.cards@some-long-provider-name.example.org',
   ])('fits the long address %s inside the card', (email) => {
@@ -325,7 +325,7 @@ describe('cards', () => {
   })
 
   it('keeps an email on one line as long as it fits at the smallest size', () => {
-    for (const email of ['felix@peopleforapause.net', 'organizing@peopleforapause.org']) {
+    for (const email of ['felix@peopleforapause.net', 'organizing@peopleforapause.net']) {
       const lines = navyLines({ ...FILLED, email }).map((i) => i.text)
       expect(lines).toContain(email)
     }
@@ -334,7 +334,7 @@ describe('cards', () => {
   it('breaks an email too long for one line before the @', () => {
     const { items } = layout('connect', box, LONG)
     const local = items.find((i) => i.kind === 'text' && LONG.email.startsWith(i.text + '@'))
-    const domain = items.find((i) => i.kind === 'text' && i.text === '@peopleforapause.org')
+    const domain = items.find((i) => i.kind === 'text' && i.text === '@peopleforapause.net')
     expect(local?.kind === 'text' && domain?.kind === 'text' && domain.y > local.y).toBe(true)
   })
 
@@ -366,7 +366,7 @@ describe('cards', () => {
       return caption.text
     }
     expect(under(JOIN_URL)).toBe('peopleforapause.net/join')
-    expect(under('https://www.peopleforapause.org/events/')).toBe('peopleforapause.org/events')
+    expect(under('https://www.peopleforapause.net/events/')).toBe('peopleforapause.net/events')
   })
 
   it('leaves the QR code and its address out, and says so, when there is no link', () => {
@@ -415,7 +415,7 @@ describe('cards', () => {
     const texts = (face: CardFace) =>
       layout(face, box, FILLED).items.flatMap((i) => (i.kind === 'text' ? [i.text] : []))
     expect(texts('name').some((t) => t.includes('@'))).toBe(false)
-    expect(texts('connect').join('')).toContain('jordan@peopleforapause.org')
+    expect(texts('connect').join('')).toContain('jordan@peopleforapause.net')
   })
 
   it("is the organisation's card without a name: no bar, and the wordmark bigger, in the middle", () => {
@@ -476,9 +476,9 @@ describe('cards', () => {
   it('warns about a QR link that is not a web address, or too long to scan', () => {
     const ids = (qr: string) => layout('connect', box, { ...FILLED, qr }).issues.map((i) => i.id)
     expect(ids('peopleforapause org')).toContain('card-qr-link')
-    expect(ids(`peopleforapause.org/${'ж'.repeat(120)}`)).toContain('card-qr-long')
+    expect(ids(`peopleforapause.net/${'ж'.repeat(120)}`)).toContain('card-qr-long')
     // Short enough to encode, but its dots would be too small at the size the card has for the code.
-    expect(ids(`peopleforapause.org/${'a'.repeat(150)}`)).toContain('card-qr-long')
+    expect(ids(`peopleforapause.net/${'a'.repeat(150)}`)).toContain('card-qr-long')
     expect(ids(JOIN_URL)).toEqual([])
   })
 

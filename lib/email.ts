@@ -16,12 +16,12 @@ const ADDRESS = 'hello@peopleforapause.net'
 export const FROM = `People for a Pause <${ADDRESS}>`
 
 /**
- * The domains the hub's Resend account sends from (README, Moving to other hosting: its DKIM and
- * `send` records stand on both). An address at one of them can stand in From; one elsewhere
- * cannot, since no mailbox provider takes mail that says it is from a domain it was not signed
- * for.
+ * The domains the hub's Resend account sends from. An address at one of them can stand in From;
+ * one elsewhere cannot, since no mailbox provider takes mail that says it is from a domain it was
+ * not signed for. Only peopleforapause.net, PFP's own: peopleforapause.org is verified at Resend
+ * too, but its records stand in DNS that PFP does not hold.
  */
-const SENDING_DOMAINS = ['peopleforapause.org', 'peopleforapause.net']
+const SENDING_DOMAINS = ['peopleforapause.net']
 
 /** Whether the hub can send from this address: it is at one of its sending domains, itself. */
 export function sendsFrom(address: string): boolean {

@@ -50,7 +50,7 @@ describe('findLink', () => {
   it.each([
     ['Online, via this Zoom link: www.tiny.cc/mszoom', 'www.tiny.cc/mszoom'],
     ['RSVP at lu.ma/abc123.', 'lu.ma/abc123'],
-    ['See https://peopleforapause.org/join for more', 'https://peopleforapause.org/join'],
+    ['See https://peopleforapause.net/join for more', 'https://peopleforapause.net/join'],
     ['Join PeopleForAPause.org today', 'PeopleForAPause.org'],
     ['Details (bit.ly/xyz)', 'bit.ly/xyz'],
   ])('finds the link in %j', (text, link) => {
@@ -107,10 +107,10 @@ describe('unreadable links', () => {
   })
 
   it.each([
-    'peopleforapause.org/join',
+    'peopleforapause.net/join',
     'luma.com/pfp',
     'lu.ma/pfp',
-    'peopleforapause.org',
+    'peopleforapause.net',
     'bit.ly',
     'lu.ma/some-event-name',
   ])('does not flag %s', (url) => {
@@ -140,6 +140,6 @@ describe("groups' Luma calendars", () => {
 
 describe('links in running text', () => {
   it('finds a link followed by a full stop mid-sentence', () => {
-    expect(findLink('Sign up at peopleforapause.org. See you there!')).toBe('peopleforapause.org')
+    expect(findLink('Sign up at peopleforapause.net. See you there!')).toBe('peopleforapause.net')
   })
 })

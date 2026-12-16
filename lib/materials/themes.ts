@@ -54,7 +54,7 @@ export interface Theme {
   onPhoto?: { muted?: string; accentText?: string; date?: string; subtitle?: string }
 }
 
-// The website's and the hub's colours (peopleforapause.org; app/globals.css). Navy and red in about equal parts,
+// The website's and the hub's colours (peopleforapause.net; app/globals.css). Navy and red in about equal parts,
 // never black and red, which reads as radical (Matilda, 2026-11-27).
 export const NAVY = '#173a8f'
 export const RED = '#d7263d'

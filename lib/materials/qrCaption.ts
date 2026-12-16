@@ -42,7 +42,7 @@ export interface CaptionLayout {
 export type CaptionMeasure = (kind: CaptionKind, text: string, fontSize: number) => number
 
 /**
- * How a link reads in print: "peopleforapause.org/join", not "https://peopleforapause.org/join/", and an email link
+ * How a link reads in print: "peopleforapause.net/join", not "https://peopleforapause.net/join/", and an email link
  * as its address.
  */
 export function displayLink(input: string): string {

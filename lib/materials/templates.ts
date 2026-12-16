@@ -1271,7 +1271,7 @@ const quote: Template = {
 /**
  * The back of a print format, which the front brings along when asked (README, Materials): the wordmark, a title and
  * a paragraph on what PFP wants, and a big QR code with the button and the web address, which it opens. Its words
- * are the website's (peopleforapause.org).
+ * are the website's (peopleforapause.net).
  */
 export const BACK: Template = {
   id: 'back',

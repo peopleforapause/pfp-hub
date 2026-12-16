@@ -84,7 +84,7 @@ describe('a refusal of Resend that is not the email’s', () => {
     expect(sent[0].content).toContain('sign-in link: monthly_quota_exceeded (429)')
     await send()
     expect(sent).toHaveLength(1)
-    refusing(403, 'validation_error', 'The peopleforapause.org domain is not verified.')
+    refusing(403, 'validation_error', 'The peopleforapause.net domain is not verified.')
     await send()
     expect(sent).toHaveLength(2)
   })

@@ -12,7 +12,7 @@
 // counts, and checks the values there are. `--only-missing` writes only empty fields.
 // `--groups 12-06` makes or brings up to date a group per category ("In the hub (12-06)", …).
 // It prints counts and subscriber ids, never an address or a link. Against production (README,
-// Deploy): DATABASE_URL="$DATABASE_PUBLIC_URL", BETTER_AUTH_URL=https://hub.peopleforapause.org
+// Deploy): DATABASE_URL="$DATABASE_PUBLIC_URL", BETTER_AUTH_URL=https://hub.peopleforapause.net
 // and MAILERLITE_API_KEY; another hub or a local database needs `--local`.
 import './load-env'
 import { readFileSync } from 'node:fs'
@@ -25,7 +25,7 @@ import { MAILERLITE_API, NEWSLETTER_GROUP_ID } from '@/lib/newsletter'
 import { LINK_LIFETIME } from '@/lib/sign-in'
 import { CATEGORIES, type Category, categorize, fits, hubLink, type Plan } from './hub-link'
 
-const HUB = 'https://hub.peopleforapause.org'
+const HUB = 'https://hub.peopleforapause.net'
 const FIELD = 'hub_link'
 const GROUPS: Record<Category, string> = {
   in_hub: 'In the hub',

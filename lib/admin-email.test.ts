@@ -35,9 +35,16 @@ describe('whom it comes from', () => {
       from: 'People for a Pause <simon@peopleforapause.net>',
       replyTo: 'simon@peopleforapause.net',
     })
-    expect(senderOf({ email: 'felix@peopleforapause.org' }).from).toBe(
-      'People for a Pause <felix@peopleforapause.org>',
+    expect(senderOf({ email: 'felix@peopleforapause.net' }).from).toBe(
+      'People for a Pause <felix@peopleforapause.net>',
     )
+  })
+
+  it('is at the hub’s address for an address on the old domain, peopleforapause.org', () => {
+    expect(senderOf({ email: 'felix@peopleforapause.org' })).toEqual({
+      from: 'People for a Pause <hello@peopleforapause.net>',
+      replyTo: 'felix@peopleforapause.org',
+    })
   })
 
   it('is at the hub’s address for a domain that only looks like one of its own', () => {

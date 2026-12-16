@@ -8,10 +8,10 @@ const measure: CaptionMeasure = (_kind, text, fontSize) => text.length * fontSiz
 
 describe('displayLink', () => {
   it.each([
-    ['https://peopleforapause.org/join', 'peopleforapause.org/join'],
-    ['peopleforapause.org/', 'peopleforapause.org'],
+    ['https://peopleforapause.net/join', 'peopleforapause.net/join'],
+    ['peopleforapause.net/', 'peopleforapause.net'],
     ['https://www.example.com/a?b=1', 'example.com/a?b=1'],
-    ['mailto:hello@peopleforapause.org?subject=Hi', 'hello@peopleforapause.org'],
+    ['mailto:hello@peopleforapause.net?subject=Hi', 'hello@peopleforapause.net'],
     ['', ''],
   ])('shows %s as %s', (input, expected) => {
     expect(displayLink(input)).toBe(expected)
@@ -30,12 +30,12 @@ describe('captionLayout', () => {
   it('puts the label above the link, both under the code panel', () => {
     const layout = captionLayout(
       1000,
-      { label: 'Join us', link: 'peopleforapause.org/join' },
+      { label: 'Join us', link: 'peopleforapause.net/join' },
       measure,
     )
     expect(layout.lines.map((l) => [l.kind, l.text])).toEqual([
       ['label', 'Join us'],
-      ['link', 'peopleforapause.org/join'],
+      ['link', 'peopleforapause.net/join'],
     ])
     expect(layout.lines[0].baseline).toBeGreaterThan(1000)
     expect(layout.lines[1].baseline).toBeGreaterThan(layout.lines[0].baseline)
@@ -56,7 +56,7 @@ describe('captionLayout', () => {
   it('flags a link too long to fit even at its smallest size', () => {
     const layout = captionLayout(
       1000,
-      { label: '', link: `peopleforapause.org/${'x'.repeat(80)}` },
+      { label: '', link: `peopleforapause.net/${'x'.repeat(80)}` },
       measure,
     )
     expect(layout.lines).toHaveLength(1)
@@ -66,7 +66,7 @@ describe('captionLayout', () => {
   it('scales with the image, so every size wraps the same way', () => {
     const caption = {
       label: 'Come to our next meeting in central Asheville',
-      link: 'peopleforapause.org/join',
+      link: 'peopleforapause.net/join',
     }
     const small = captionLayout(1000, caption, measure)
     const big = captionLayout(2000, caption, measure)
@@ -79,10 +79,10 @@ describe('qrSvg with a caption', () => {
   it('grows taller, embeds the fonts and escapes the text', () => {
     const layout = captionLayout(
       1000,
-      { label: 'Tea & <biscuits>', link: 'peopleforapause.org' },
+      { label: 'Tea & <biscuits>', link: 'peopleforapause.net' },
       measure,
     )
-    const svg = qrSvg(qrShape('https://peopleforapause.org', 1000, true), {
+    const svg = qrSvg(qrShape('https://peopleforapause.net', 1000, true), {
       background: '#FFFFFF',
       roundedPanel: false,
       caption: layout,
@@ -91,11 +91,11 @@ describe('qrSvg with a caption', () => {
     expect(svg).toContain(`height="${layout.height}"`)
     expect(svg).toContain('<style>@font-face{}</style>')
     expect(svg).toContain('>Tea &amp; &lt;biscuits&gt;</text>')
-    expect(svg).toContain('>peopleforapause.org</text>')
+    expect(svg).toContain('>peopleforapause.net</text>')
   })
 
   it('is unchanged without one', () => {
-    const shape = qrShape('https://peopleforapause.org', 1000, true)
+    const shape = qrShape('https://peopleforapause.net', 1000, true)
     expect(
       qrSvg(shape, {
         background: '#FFFFFF',

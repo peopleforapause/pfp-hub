@@ -7,7 +7,7 @@ describe('pictures (rule 68)', () => {
   it('knows a picture of the hub by its whole address alone', () => {
     expect(isPicturePath(picturePath(ID))).toBe(true)
     for (const src of [
-      `https://hub.peopleforapause.org/api/pictures/${ID}`,
+      `https://hub.peopleforapause.net/api/pictures/${ID}`,
       `//evil.example/api/pictures/${ID}`,
       `/api/pictures/${ID}?x=1`,
       `/api/pictures/${ID}/`,
