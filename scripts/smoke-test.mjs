@@ -438,6 +438,12 @@ async function main() {
       (await get('/projects', { cookie })).headers.get('location') === '/apply',
   )
   const admin = await signIn('admin@example.com', '--create', '--admin', '--name', 'Admin Person')
+  check(
+    'the script makes an admin a member, with no welcome to come: that email asks to apply',
+    sql(
+      "select standing, is_admin, welcomed_at is not null from users where email = 'admin@example.com'",
+    ) === 'member|t|t',
+  )
   const pageAs = async (path, as) => {
     const response = await get(path, { cookie: as })
     return { status: response.status, html: (await response.text()).replaceAll('<!-- -->', '') }

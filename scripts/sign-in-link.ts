@@ -38,7 +38,13 @@ async function main() {
   if (values.admin && !person.isAdmin) {
     await prisma.user.update({
       where: { id: person.id },
-      data: { isAdmin: true, standing: 'member', acceptedAt: person.acceptedAt ?? new Date() },
+      // Welcomed too: the welcome email asks to apply, and they are in (data/welcome.ts).
+      data: {
+        isAdmin: true,
+        standing: 'member',
+        acceptedAt: person.acceptedAt ?? new Date(),
+        welcomedAt: person.welcomedAt ?? new Date(),
+      },
     })
   }
 
