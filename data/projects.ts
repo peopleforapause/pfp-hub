@@ -580,7 +580,9 @@ export async function listTemplates(person: Person): Promise<Template[]> {
       resources: true,
       templateLine: true,
       hidden: true,
-      team: { select: { leadId: true, hidden: true, parent: { select: { leadId: true } } } },
+      team: {
+        select: { leadId: true, hidden: true, parent: { select: { leadId: true, hidden: true } } },
+      },
       tasks: { orderBy: taskOrder, select: { title: true } },
     },
   })
@@ -593,7 +595,8 @@ export async function listTemplates(person: Person): Promise<Template[]> {
     resources: row.resources,
     tasks: row.tasks.map(({ title }) => title),
     templateLine: row.templateLine,
-    hidden: row.hidden || row.team?.hidden === true,
+    // Hidden with its team, and with the team that team is part of (rules 14, 76).
+    hidden: row.hidden || row.team?.hidden === true || row.team?.parent?.hidden === true,
     manages: canManage(person, row),
   }))
 }
@@ -833,8 +836,9 @@ export type TeamEmails = {
  * response. Null, claiming nothing, for anybody but its creator, for a project that is no
  * team's or whose team is hidden (its members see nothing of it), that is hidden, a template or
  * ended, and for one that was claimed before: the same form sent twice, and every team's
- * project of before 2026-12-01, which the migration `team_project_emails` marked. A project's
- * team never changes ("Share with" shows it, fixed), so once per project is once per team.
+ * project of before 2026-12-01, which the migration `team_project_emails` marked. A project of a
+ * sub-team's family that moves to another team of it (rule 76, `moveProject`) is not new there:
+ * once per project is once ever. A sub-team whose parent is hidden is hidden with it.
  */
 export async function claimTeamEmails(
   person: Person,
@@ -845,7 +849,7 @@ export async function claimTeamEmails(
     where: {
       id: projectId,
       creatorId: person.id,
-      team: { is: { hidden: false } },
+      team: { is: { hidden: false, NOT: { parent: { is: { hidden: true } } } } },
       hidden: false,
       template: false,
       ended: null,

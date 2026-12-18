@@ -53,7 +53,7 @@ import { editedFieldsOf, projectSettingsOf } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
 import { SHARE } from '@/lib/projects'
 import { requireInHub } from '@/lib/session'
-import { localGroupName } from '@/lib/teams'
+import { localGroupName, teamName } from '@/lib/teams'
 import { stateName } from '@/lib/zip'
 import {
   acceptApplication,
@@ -234,6 +234,8 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
           of={{
             ...Object.fromEntries(fields.map((field) => [field, group[field]])),
             ...(joins && { byApplication: group.byApplication }),
+            // Rule 76: the team it is in, which Save moves it from only where this form changed it.
+            ...(group.family && { team: `${SHARE.team}${group.team?.slug}` }),
           }}
         />
         <Marks kept={kept} of={settings} />
@@ -462,7 +464,7 @@ function Sharing({
   if (group.team) {
     return (
       <ShareWith value="team" fixed>
-        <option value="team">{group.team.name}</option>
+        <option value="team">{teamName(group.team)}</option>
       </ShareWith>
     )
   }
@@ -777,7 +779,8 @@ function Members({
                 </button>
               </details>
             )}
-            {member.id !== leadId && (
+            {/* Not its lead, nor a lead of one of its sub-teams, who stays (rules 19, 76). */}
+            {member.id !== leadId && !member.leadsSubTeam && (
               <details className="text-right" data-testid="remove-member">
                 <summary className={quietAction}>Remove</summary>
                 <button

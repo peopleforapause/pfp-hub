@@ -4,6 +4,7 @@ import { shortNameOf } from '@/lib/format'
 import type { Answers } from '@/lib/profile'
 import { nameTooLong } from '@/lib/text'
 import { stateOfZip } from '@/lib/zip'
+import { TEAM_NAMED } from './groups'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { IN_HUB, inHub, isAdmin, managedBy, SHARED, visibleTo, writesTo } from './rules'
@@ -35,9 +36,6 @@ export type PersonRow = Prisma.UserGetPayload<{ select: typeof shown }> & {
    */
   messaging: boolean
 }
-
-/** A sub-team's parent, whose name a profile adds to its own (rule 76: `teamName`). */
-const NAMED = { select: { name: true } } as const
 
 /** The teams the viewer may see (rule 14). */
 function teamsFor(viewer: Person) {
@@ -191,13 +189,13 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
       heardFromOther: true,
       heardFromSearch: true,
       // A lead is a member of what they lead (rule 11), with a membership or without.
-      ledGroups: { where: team, select: { name: true, slug: true, kind: true, parent: NAMED } },
+      ledGroups: { where: team, select: { ...TEAM_NAMED, slug: true, kind: true } },
       memberships: {
         where: { status: own ? { in: ['member', 'pending'] } : 'member', group: team },
         select: {
           status: true,
           trial: true,
-          group: { select: { name: true, slug: true, kind: true, leadId: true, parent: NAMED } },
+          group: { select: { ...TEAM_NAMED, slug: true, kind: true, leadId: true } },
         },
       },
     },

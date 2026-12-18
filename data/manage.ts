@@ -27,6 +27,7 @@ import { namesFor } from './profiles'
 import {
   canManage,
   editedBy,
+  IN_HUB,
   inHub,
   isAdmin,
   MANAGED,
@@ -81,7 +82,7 @@ const managedFields = {
       slug: true,
       kind: true,
       parentId: true,
-      parent: { select: { leadId: true } },
+      parent: { select: { leadId: true, name: true } },
       _count: { select: { subTeams: true } },
     },
   },
@@ -279,16 +280,15 @@ export async function getManaged(
 export type FamilyTeam = { slug: string; name: string }
 
 /**
- * What a project may move into (rule 76): not a starter project, a template or one that follows
- * a template, nor a project nobody joins; the same in `moveProject`'s statement.
+ * What of a project keeps it where it is (rule 76): a starter project, a template or one that
+ * follows a template, and a project nobody joins; as `moveProject`'s statement asks it, and as
+ * `familyOf` reads it of a row.
  */
-const MOVABLE = {
-  kind: { in: [...PROJECTS] },
-  template: false,
-  starter: false,
-  followsId: null,
-  enrolls: null,
-} satisfies Prisma.GroupWhereInput
+const MOVABLE = { template: false, starter: false, followsId: null, enrolls: null } as const
+
+const movable = (row: { kind: GroupKind } & { [Key in keyof typeof MOVABLE]: unknown }) =>
+  isProject(row.kind) &&
+  (Object.keys(MOVABLE) as (keyof typeof MOVABLE)[]).every((key) => row[key] === MOVABLE[key])
 
 /** The teams of a team's family (rule 76): the parent, by its id, and its sub-teams. */
 const familyOfRoot = (rootId: string) =>
@@ -303,13 +303,9 @@ async function familyOf(
   project: Pick<ManagedRow, 'kind' | 'template' | 'starter' | 'followsId' | 'enrolls' | 'team'>,
 ): Promise<FamilyTeam[] | null> {
   const { team } = project
-  const movable =
-    isProject(project.kind) &&
-    !project.template &&
-    !project.starter &&
-    project.followsId === null &&
-    project.enrolls === null
-  if (!movable || !team || (team.parentId === null && team._count.subTeams === 0)) return null
+  if (!movable(project) || !team || (team.parentId === null && team._count.subTeams === 0)) {
+    return null
+  }
   const teams = await prisma.group.findMany({
     where: { ...familyOfRoot(team.parentId ?? team.id), AND: [visibleTo(person)] },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
@@ -325,9 +321,10 @@ async function familyOf(
  * Rule 76: whoever manages a project of a team's family moves it to another team of that family
  * that they may see ("Share with" in its Manage): not a starter project, a template or one that
  * follows a template. Its members who are not in that team join it with that, as one click lets
- * a member of the parent in (32): each of them is in the parent already. Nobody is emailed, and
- * its tasks, events, channel and managers stay as they were. True; false, changing nothing, for
- * anybody else and for anything else.
+ * a member of the parent in (32): each of them is in the parent already; whatever else of
+ * somebody outside that team stands in it (an application from before rule 32) goes. Nobody is
+ * emailed, and its tasks, events, channel and managers stay as they were. True; false, changing
+ * nothing, for anybody else and for anything else.
  */
 export async function moveProject(
   person: Person,
@@ -335,9 +332,14 @@ export async function moveProject(
   teamSlug: string,
 ): Promise<boolean> {
   if (!inHub(person)) return false
-  const movable = { id: projectId, ...MOVABLE, AND: [managedBy(person)] }
+  const mine = {
+    id: projectId,
+    kind: { in: [...PROJECTS] },
+    ...MOVABLE,
+    AND: [managedBy(person)],
+  } satisfies Prisma.GroupWhereInput
   const project = await prisma.group.findFirst({
-    where: movable,
+    where: mine,
     select: { team: { select: { id: true, parentId: true } } },
   })
   if (!project?.team) return false
@@ -355,16 +357,16 @@ export async function moveProject(
   return prisma.$transaction(async (tx) => {
     // Still in the team it was in, and still the person's to manage.
     const { count } = await tx.group.updateMany({
-      where: { ...movable, teamId: from.id },
+      where: { ...mine, teamId: from.id },
       data: { teamId: to.id },
     })
     if (count === 0) return false
+    const outsideTeam = { memberships: { none: { groupId: to.id, status: 'member' } } } as const
+    await tx.membership.deleteMany({
+      where: { groupId: projectId, status: { not: 'member' }, user: outsideTeam },
+    })
     const outside = await tx.membership.findMany({
-      where: {
-        groupId: projectId,
-        status: 'member',
-        user: { memberships: { none: { groupId: to.id, status: 'member' } } },
-      },
+      where: { groupId: projectId, status: 'member', user: outsideTeam },
       select: { userId: true },
     })
     // As `joinOpen` lets them in: what waited of theirs is settled with that.
@@ -372,7 +374,7 @@ export async function moveProject(
       await tx.membership.upsert({
         where: { userId_groupId: { userId, groupId: to.id } },
         create: { userId, groupId: to.id, status: 'member' },
-        update: { status: 'member', trial: false },
+        update: { status: 'member' },
       })
     }
     return true
@@ -1267,7 +1269,10 @@ export async function setLead(person: Person, groupId: string, userId: string): 
         ...names,
         template: false,
         OR: [{ leadId: null }, { leadId: { not: userId } }],
-        memberships: { some: { userId, status: 'member' } },
+        // Whom a parent's lead names is in the hub: admins alone invite (rule 24).
+        memberships: {
+          some: { userId, status: 'member', ...(!isAdmin(person) && { user: IN_HUB }) },
+        },
       },
       select: { kind: true, byApplication: true, leadId: true, name: true },
     })

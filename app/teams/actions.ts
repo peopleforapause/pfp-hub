@@ -8,6 +8,7 @@ import type { Person } from '@/data/people'
 import { applyForRole, claimRole, giveRoleBack, withdrawFromRole } from '@/data/roles'
 import { createCommunity, createSubTeam, getRole, getTeam, requestLocalGroup } from '@/data/teams'
 import { notifyRoleReviewers } from '@/lib/applications'
+import { syncRolesLogged } from '@/lib/discord'
 import { forgetGroupInvite } from '@/lib/group-invite'
 import { tellAdminsOfNewGroup, tellAdminsOfRequest } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
@@ -161,6 +162,8 @@ export async function createSubTeamOf(formData: FormData): Promise<void> {
   if (!read) return sendBack(person, formData, why)
   const made = await createSubTeam(person, oneLine(formData.get('parent')), read)
   if (!made) return sendBack(person, formData, [NO_LONGER])
+  // An admin who was not in the parent is in it now, whose Discord role begins (rule 76).
+  after(() => syncRolesLogged(person.id))
   revalidatePath('/', 'layout')
   redirect(groupPath(made))
 }

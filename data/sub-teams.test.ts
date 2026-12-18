@@ -1,10 +1,28 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
-import { getManaged, moveProject, setLead, updateContent, updateSettings } from './manage'
-import { applyTo, decide, joinOpen, leave, removeMember } from './memberships'
+import {
+  getManaged,
+  moveProject,
+  removeGroup,
+  setLead,
+  updateContent,
+  updateSettings,
+} from './manage'
+import {
+  addMember,
+  applyTo,
+  decide,
+  joinOpen,
+  leave,
+  listMembers,
+  removeMember,
+  undoDecision,
+} from './memberships'
+import { getChannel } from './messages'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { listOwnTeams } from './projects'
+import { getProject, listOwnTeams } from './projects'
+import { asMember } from './rules'
 import { createSubTeam, getTeam, listTeams } from './teams'
 
 // Rule 76 (data/rules.ts; the vault's item "let hub teams have sub-teams, one level deep"), on a
@@ -86,6 +104,14 @@ describe('rule 76: a national team or a local group has sub-teams, one level dee
     expect(await createSubTeam(teamLead, made.slug, { ...NEW, name: 'Deeper' })).toBeNull()
     expect(await createSubTeam(admin, made.slug, { ...NEW, name: 'Deeper' })).toBeNull()
     expect(await prisma.group.count({ where: { kind: 'sub_team' } })).toBe(1)
+    // Nor does the database take one there (the trigger `sub_team_parent_kind`).
+    const under = (parentId: string) =>
+      prisma.group.create({ data: { kind: 'sub_team', name: 'Deeper', slug: 'deeper', parentId } })
+    await expect(under(circle.id)).rejects.toThrow()
+    await expect(under(made.id)).rejects.toThrow()
+    await expect(
+      prisma.group.update({ where: { id: comms.id }, data: { kind: 'project' } }),
+    ).rejects.toThrow()
     // Its page offers it to whoever adds one, and to nobody else.
     expect(await getTeam(teamLead, comms.slug)).toMatchObject({ addsSubTeams: true })
     expect(await getTeam(admin, comms.slug)).toMatchObject({ addsSubTeams: true })
@@ -162,6 +188,10 @@ describe('rule 76: a national team or a local group has sub-teams, one level dee
     await joinOpen(member, made.slug)
     expect(await removeMember(teamLead, comms.id, member.id)).toBe(true)
     expect(await statusIn(member, made)).toBeNull()
+    await createMembership(member.id, comms.id, 'member')
+    await createMembership(member.id, made.id, 'pending')
+    expect(await removeMember(teamLead, comms.id, member.id)).toBe(true)
+    expect(await statusIn(member, made)).toBeNull()
   })
 
   it('keeps the lead of a sub-team in the parent until someone else leads it', async () => {
@@ -174,6 +204,10 @@ describe('rule 76: a national team or a local group has sub-teams, one level dee
     })
     expect(await leave(member, comms.slug, 'member')).toBeNull()
     expect(await removeMember(teamLead, comms.id, member.id)).toBe(false)
+    // Manage offers no Remove beside them.
+    expect(
+      (await listMembers(teamLead, comms.id))?.find(({ id }) => id === member.id),
+    ).toMatchObject({ leadsSubTeam: true })
     expect(await statusIn(member, comms)).toEqual({ status: 'member', trial: false })
   })
 
@@ -281,5 +315,156 @@ describe('rule 76: a national team or a local group has sub-teams, one level dee
     const hidden = await createSubTeam(admin, comms.slug, { ...NEW, name: 'Hidden' })
     await updateSettings(admin, hidden!.id, { hidden: true })
     expect(await moveProject(member, project.id, hidden!.slug)).toBe(false)
+  })
+
+  it('keeps a sub-team’s lead in the parent through Undo there, and takes back with Undo in a sub-team what its acceptance did in the parent', async () => {
+    const made = await socialMedia()
+    await joinOpen(member, made.slug)
+    await setLead(teamLead, made.id, member.id)
+    const own = await prisma.membership.findFirstOrThrow({
+      where: { userId: member.id, groupId: comms.id },
+    })
+    expect(await undoDecision(teamLead, own.id)).toBeNull()
+    expect(await undoDecision(admin, own.id)).toBeNull()
+    expect(await statusIn(member, comms)).toEqual({ status: 'member', trial: false })
+    // Accepted from outside, then Undo: the parent's membership it made goes; Reject then
+    // leaves them outside both, and one click lets them into neither.
+    await applyTo(outsider, made.id, 'Please')
+    const waiting = await prisma.membership.findFirstOrThrow({
+      where: { userId: outsider.id, groupId: made.id },
+    })
+    await decide(teamLead, waiting.id, 'member')
+    expect(await statusIn(outsider, comms)).toEqual({ status: 'member', trial: true })
+    expect(await undoDecision(teamLead, waiting.id)).not.toBeNull()
+    expect(await statusIn(outsider, made)).toEqual({ status: 'pending', trial: false })
+    expect(await statusIn(outsider, comms)).toBeNull()
+    await decide(teamLead, waiting.id, 'rejected')
+    expect(await getTeam(outsider, made.slug)).toMatchObject({ way: 'apply' })
+    expect(await joinOpen(outsider, made.slug)).toBeNull()
+    // Who was in the parent before stays in it.
+    const other = await createPerson({ name: 'Other' })
+    await createMembership(other.id, comms.id, 'member')
+    const theirs = await createMembership(other.id, made.id, 'pending')
+    await decide(teamLead, theirs.id, 'member')
+    expect(await undoDecision(teamLead, theirs.id)).not.toBeNull()
+    expect(await statusIn(other, comms)).toEqual({ status: 'member', trial: false })
+    // An application to the parent that the acceptance settled waits again.
+    const third = await createPerson({ name: 'Third' })
+    await applyTo(third, comms.id, 'To Comms')
+    const third2 = await applyTo(third, made.id, 'To social media')
+    expect(third2).not.toBeNull()
+    const toMade = await prisma.membership.findFirstOrThrow({
+      where: { userId: third.id, groupId: made.id },
+    })
+    await decide(teamLead, toMade.id, 'member')
+    expect(await statusIn(third, comms)).toEqual({ status: 'member', trial: true })
+    await undoDecision(teamLead, toMade.id)
+    expect(await statusIn(third, comms)).toEqual({ status: 'pending', trial: false })
+  })
+
+  it('keeps a trial in a sub-team through a Join, and writes the parent on a rejected application and on Add a member', async () => {
+    const made = await socialMedia()
+    await applyTo(outsider, made.id, 'Please')
+    const waiting = await prisma.membership.findFirstOrThrow({
+      where: { userId: outsider.id, groupId: made.id },
+    })
+    await decide(teamLead, waiting.id, 'member')
+    expect(await joinOpen(outsider, made.slug)).not.toBeNull()
+    expect(await statusIn(outsider, made)).toEqual({ status: 'member', trial: true })
+    // Rejected by the parent, then accepted into its sub-team: in both.
+    const other = await createPerson({ name: 'Other' })
+    await applyTo(other, comms.id, 'To Comms')
+    const toComms = await prisma.membership.findFirstOrThrow({
+      where: { userId: other.id, groupId: comms.id },
+    })
+    await decide(teamLead, toComms.id, 'rejected')
+    await applyTo(other, made.id, 'To social media')
+    const toMade = await prisma.membership.findFirstOrThrow({
+      where: { userId: other.id, groupId: made.id },
+    })
+    await decide(teamLead, toMade.id, 'member')
+    expect(await statusIn(other, comms)).toEqual({ status: 'member', trial: true })
+    // Added by an admin: in the parent with it.
+    const third = await createPerson({ name: 'Third' })
+    expect(await addMember(admin, made.id, third.id)).not.toBeNull()
+    expect(await statusIn(third, comms)).toMatchObject({ status: 'member' })
+  })
+
+  it('lets an admin who sees the hub as a member add no sub-team and name no lead', async () => {
+    const made = await socialMedia()
+    await joinOpen(member, made.slug)
+    expect(await createSubTeam(asMember(admin), comms.slug, { ...NEW, name: 'Press' })).toBeNull()
+    expect(await setLead(asMember(admin), made.id, member.id)).toBe(false)
+  })
+
+  it('names as lead of a sub-team, for the parent’s lead, only someone in the hub', async () => {
+    const made = await socialMedia()
+    const away = await createPerson({ name: 'Away', standing: 'signed_up' })
+    await createMembership(away.id, comms.id, 'member')
+    await createMembership(away.id, made.id, 'member')
+    expect(await setLead(teamLead, made.id, away.id)).toBe(false)
+    expect(await setLead(admin, made.id, away.id)).toBe(true)
+  })
+
+  it('hides a sub-team’s project with a hidden parent, and takes nobody into its sub-teams', async () => {
+    const made = await socialMedia()
+    const project = await createGroup({ teamId: made.id, byApplication: false, listed: false })
+    await updateSettings(admin, comms.id, { hidden: true })
+    expect(await getProject(member, project.slug)).toBeNull()
+    expect(await joinOpen(member, made.slug)).toBeNull()
+    expect(await applyTo(outsider, made.id, 'Please')).toBeNull()
+    expect(await getProject(teamLead, project.slug)).not.toBeNull()
+  })
+
+  it('ends a sub-team’s project, task and role with the membership of the parent', async () => {
+    const made = await socialMedia()
+    await joinOpen(member, made.slug)
+    const project = await createGroup({ teamId: made.id, byApplication: false, listed: false })
+    await createMembership(member.id, project.id, 'member')
+    const task = await prisma.task.create({
+      data: {
+        groupId: project.id,
+        position: 0,
+        title: 'Post',
+        people: { create: { userId: member.id } },
+      },
+    })
+    const role = await prisma.role.create({ data: { groupId: made.id, name: 'Editor' } })
+    await prisma.roleHolder.create({
+      data: { roleId: role.id, userId: member.id, groupId: made.id },
+    })
+    expect(await removeMember(teamLead, comms.id, member.id)).toBe(true)
+    expect(await statusIn(member, project)).toBeNull()
+    expect(await prisma.taskPerson.count({ where: { taskId: task.id } })).toBe(0)
+    expect(await prisma.roleHolder.count({ where: { roleId: role.id } })).toBe(0)
+  })
+
+  it('goes with its parent, with its projects', async () => {
+    const made = await socialMedia()
+    const project = await createGroup({ teamId: made.id, byApplication: false, listed: false })
+    expect(await removeGroup(admin, comms.id)).not.toBeNull()
+    expect(await prisma.group.count({ where: { id: { in: [made.id, project.id] } } })).toBe(0)
+  })
+
+  it('lets the parent’s lead read the sub-team’s channel, and nobody else outside it', async () => {
+    const made = await socialMedia()
+    await joinOpen(member, made.slug)
+    await setLead(teamLead, made.id, member.id)
+    await prisma.membership.deleteMany({ where: { userId: teamLead.id, groupId: made.id } })
+    expect(await getChannel(teamLead, made.id)).not.toBeNull()
+    const other = await createPerson({ name: 'Other' })
+    await createMembership(other.id, comms.id, 'member')
+    expect(await getChannel(other, made.id)).toBeNull()
+  })
+
+  it('takes a waiting application out of a project that moves to a team its applicant is not in', async () => {
+    const made = await socialMedia()
+    const other = await createPerson({ name: 'Other' })
+    await createMembership(other.id, comms.id, 'member')
+    const project = await createGroup({ teamId: comms.id, byApplication: false, listed: false })
+    await createMembership(other.id, project.id, 'pending')
+    expect(await moveProject(teamLead, project.id, made.slug)).toBe(true)
+    expect(await statusIn(other, project)).toBeNull()
+    expect(await statusIn(other, made)).toBeNull()
   })
 })

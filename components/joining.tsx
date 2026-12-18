@@ -162,6 +162,7 @@ export function Leave({
   lead,
   admin,
   also = [],
+  ask = null,
 }: {
   action: Action
   /** "project", "team". */
@@ -173,6 +174,11 @@ export function Leave({
   admin: boolean
   /** The sub-teams of a team that they leave with it, by name (rule 76). */
   also?: string[]
+  /**
+   * Of a team whose sub-team they lead, by name, its own lead, who makes another member lead
+   * that sub-team (rule 76); null for anything else.
+   */
+  ask?: string | null
 }) {
   return (
     <Foot summary={`Leave ${what}`} testId="leave">
@@ -181,13 +187,17 @@ export function Leave({
           You lead {name}.{' '}
           {admin
             ? 'To leave, name another lead in Manage first.'
-            : 'Before you can leave, someone else has to take over. Write to us with the Feedback button in the corner of this page.'}
+            : ask
+              ? `Before you can leave, ask ${ask} to make someone else its lead.`
+              : 'Before you can leave, someone else has to take over. Write to us with the Feedback button in the corner of this page.'}
         </p>
       ) : (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Act action={action} slug={slug} className={button.danger} testId="leave-confirm">
             Leave
           </Act>
+          {/* The vault's item "let hub teams have sub-teams, one level deep", Spec 1, as Simon
+              agreed it (2026-12-18): Leave names the sub-teams one leaves with the team. */}
           {also.length > 0 && (
             <p className="text-[15px] text-muted" data-testid="leave-also">
               You also leave {listOf(also)}.

@@ -506,6 +506,17 @@ export function changed<Read extends object>(read: Read, form: FormData): Partia
 }
 
 /**
+ * Rule 76: the team of its family that "Share with" in a project's Manage moves it to, by its
+ * address: the one picked, where this form changed it (`changed`: a form that stood open while
+ * somebody else moved the project moves it back nowhere); null for none.
+ */
+export function readMove(form: FormData): string | null {
+  const share = oneLine(form.get('share'))
+  if (!share.startsWith(SHARE.team) || !('team' in changed({ team: share }, form))) return null
+  return share.slice(SHARE.team.length)
+}
+
+/**
  * The forms that add a team, by their buttons beside the title of Teams, in their order (the
  * project ",create hub v2", Spec 18; there since 2026-11-30, before on "Add to the hub"): a
  * national team, and a local circle or a local group, which its form picks (since 2026-12-14,

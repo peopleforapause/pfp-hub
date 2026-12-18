@@ -46,3 +46,25 @@ $$;
 
 CREATE TRIGGER sub_team_parents AFTER INSERT OR UPDATE OF status ON "memberships"
   FOR EACH ROW EXECUTE FUNCTION sub_team_parents();
+
+-- One level deep, under a national team or a local group (rule 76): a sub-team's parent is one
+-- of those, and a team with sub-teams stays one of those. Compared as text, as above.
+CREATE FUNCTION sub_team_parent_kind() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF NEW.parent_id IS NOT NULL AND NOT EXISTS (SELECT FROM groups g WHERE g.id = NEW.parent_id
+      AND g.kind::text IN ('national_team', 'local_group')) THEN
+    RAISE EXCEPTION 'a sub-team is part of a national team or a local group';
+  END IF;
+  IF NEW.kind::text NOT IN ('national_team', 'local_group')
+      AND EXISTS (SELECT FROM groups g WHERE g.parent_id = NEW.id) THEN
+    RAISE EXCEPTION 'a team with sub-teams is a national team or a local group';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER sub_team_parent_kind BEFORE INSERT OR UPDATE OF parent_id, kind ON "groups"
+  FOR EACH ROW EXECUTE FUNCTION sub_team_parent_kind();

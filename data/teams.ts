@@ -189,8 +189,7 @@ export async function listTeams(person: Person): Promise<TeamLists> {
   const tops = own
     .filter((card) => card.parent === null)
     .sort((a, b) => TEAMS.indexOf(a.kind) - TEAMS.indexOf(b.kind))
-  const below = (top: TeamCard | null) =>
-    own.filter((card) => card.parent && card.parent.slug === top?.slug)
+  const below = (top: TeamCard) => own.filter((card) => card.parent?.slug === top.slug)
   const placed = tops.flatMap((top) => [top, ...below(top)])
   return {
     yours: [...placed, ...own.filter((card) => !placed.includes(card))],

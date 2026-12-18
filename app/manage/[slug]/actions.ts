@@ -57,6 +57,7 @@ import {
   editedFieldsOf,
   readContent,
   readEvent,
+  readMove,
   readRole,
   readSettings,
   readTask,
@@ -131,14 +132,13 @@ async function save(formData: FormData): Promise<GroupPlace> {
     }
   }
   // Rule 76: a project of a team's family moved to another team of it, without an email.
-  const share = oneLine(formData.get('share'))
-  const team = group.team && share.startsWith(SHARE.team) ? share.slice(SHARE.team.length) : ''
-  if (group.team && team && team !== group.team.slug) {
-    if (!(await moveProject(person, group.id, team))) return sendBack(person, formData, [NO_LONGER])
+  const to = group.family ? readMove(formData) : null
+  if (to && to !== group.team?.slug && !(await moveProject(person, group.id, to))) {
+    return sendBack(person, formData, [NO_LONGER])
   }
   // The request waits for the admins, who are told (Spec 19); one that waits already is not
   // sent again (`requestListing`).
-  const asks = !person.isAdmin && share === SHARE.listed
+  const asks = !person.isAdmin && oneLine(formData.get('share')) === SHARE.listed
   if (asks && (await requestListing(person, group.slug))) {
     after(() => tellAdminsOfRequest('listing'))
   }

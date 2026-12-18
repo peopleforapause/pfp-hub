@@ -516,6 +516,8 @@ export function TeamView({
             lead={team.leave === 'lead'}
             admin={person.isAdmin}
             also={team.alsoLeaves}
+            // Who leads one of its sub-teams asks its lead to hand that over (rule 76).
+            ask={team.access !== 'lead' && team.leave === 'lead' ? (team.lead?.name ?? null) : null}
           />
         </div>
       )}

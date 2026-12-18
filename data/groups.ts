@@ -3,6 +3,15 @@ import type { Person } from './people'
 import { prisma } from './prisma'
 import { canManage, MANAGED, seesMemberContent, statusIn, visibleTo } from './rules'
 
+/**
+ * A team's name where it stands on its own (rule 76; `teamName` of lib/teams.ts): a sub-team's
+ * with its parent's.
+ */
+export const TEAM_NAMED = {
+  name: true,
+  parent: { select: { name: true } },
+} satisfies Prisma.GroupSelect
+
 // Rule 1: what anyone signed in may read of a group.
 const publicFields = {
   id: true,

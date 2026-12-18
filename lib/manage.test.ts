@@ -13,6 +13,7 @@ import {
   readContent,
   readEvent,
   readKind,
+  readMove,
   readNewSettings,
   readResult,
   readRole,
@@ -810,5 +811,22 @@ describe('editedFieldsOf', () => {
       resources: '- [Notes](https://example.com/notes)',
     })
     expect(readContent(COMMUNITY, form({}), fields)).toEqual({ description: '', resources: '' })
+  })
+})
+
+describe('readMove (rule 76)', () => {
+  const form = (fields: Record<string, string>) => {
+    const sent = new FormData()
+    for (const [name, value] of Object.entries(fields)) sent.set(name, value)
+    return sent
+  }
+
+  it('moves only to a team that this form changed "Share with" to', () => {
+    expect(readMove(form({ share: 'team:b', 'was.team': mark('team:a') }))).toBe('b')
+    // A form that stood open while somebody else moved it to b: it showed b, and moves nothing.
+    expect(readMove(form({ share: 'team:b', 'was.team': mark('team:b') }))).toBeNull()
+    expect(readMove(form({ share: 'team:b' }))).toBe('b')
+    expect(readMove(form({ share: 'listed', 'was.team': mark('team:a') }))).toBeNull()
+    expect(readMove(form({}))).toBeNull()
   })
 })

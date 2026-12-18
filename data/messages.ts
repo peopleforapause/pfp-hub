@@ -24,7 +24,7 @@ import {
   type Mentionable,
 } from '@/lib/messages'
 import { placeOf } from '@/lib/zip'
-import { taskOrder, taskPeopleOrder } from './groups'
+import { TEAM_NAMED, taskOrder, taskPeopleOrder } from './groups'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { byName, namesFor, type Names } from './profiles'
@@ -101,12 +101,6 @@ import {
 // edited and deleted by nobody on a page. A DM of theirs stays for its other person, who reads
 // it there and writes no more (rule 57); it goes once both of its people deleted their accounts
 // (the migration `deleted_accounts_keep_messages`).
-
-/**
- * A channel's group as Messages and its emails name it: a sub-team with its parent (rule 76;
- * `teamName`).
- */
-const NAMED = { name: true, parent: { select: { name: true } } } satisfies Prisma.GroupSelect
 
 /** M 4: what has a channel: a team or a project that people are members of. */
 const WITH_CHANNEL = {
@@ -878,16 +872,17 @@ const mentionOf = (person: Person) =>
 
 /**
  * M 7: from when what is in the channels of these groups counts for the person, by group: the
- * latest of since when they are a member, when it or its team was last shown again, and what
- * `countsFrom` says.
+ * latest of since when they are a member, when it, its team or the team that either is a
+ * sub-team of (`pa`; rule 76) was last shown again, and what `countsFrom` says.
  */
 async function countsFromIn(person: Person, groupIds: string[]): Promise<Map<string, Date>> {
   if (groupIds.length === 0) return new Map()
   const rows = await prisma.$queryRaw<{ id: string; from: Date }[]>`
     SELECT g.id,
-      coalesce(greatest(m.member_since, g.shown_at, t.shown_at, ${countsFrom(person)}::timestamptz), 'epoch') AS "from"
+      coalesce(greatest(m.member_since, g.shown_at, t.shown_at, pa.shown_at, ${countsFrom(person)}::timestamptz), 'epoch') AS "from"
     FROM groups g
     LEFT JOIN groups t ON t.id = g.team_id
+    LEFT JOIN groups pa ON pa.id = coalesce(t.parent_id, g.parent_id)
     LEFT JOIN memberships m ON m.group_id = g.id AND m.user_id = ${person.id} AND m.status = 'member'
     WHERE g.id = ANY(${groupIds}::text[])`
   return new Map(rows.map(({ id, from }) => [id, from]))
@@ -936,7 +931,7 @@ async function followedOf(person: Person, roots?: string[]) {
       author: { select: { name: true } },
       person: { select: { id: true, name: true } },
       task: { select: { title: true } },
-      conversation: { select: { groupId: true, group: { select: NAMED } } },
+      conversation: { select: { groupId: true, group: { select: TEAM_NAMED } } },
       replies: {
         orderBy: NEWEST_FIRST,
         select: {
@@ -1313,6 +1308,7 @@ const standingOf = (person: Person) => Prisma.sql`
     FROM conversations c
     LEFT JOIN groups g ON g.id = c.group_id
     LEFT JOIN groups t ON t.id = g.team_id
+    LEFT JOIN groups pa ON pa.id = coalesce(t.parent_id, g.parent_id)
     LEFT JOIN memberships m ON m.group_id = c.group_id AND m.user_id = ${person.id} AND m.status = 'member'
     LEFT JOIN read_marks r ON r.conversation_id = c.id AND r.user_id = ${person.id}`
 
@@ -1322,7 +1318,7 @@ const standingOf = (person: Person) => Prisma.sql`
  * of it counts, from the beginning.
  */
 const readIn = (person: Person) =>
-  Prisma.sql`coalesce(greatest(r.up_to, m.member_since, g.shown_at, t.shown_at, ${countsFrom(person)}::timestamptz), 'epoch')`
+  Prisma.sql`coalesce(greatest(r.up_to, m.member_since, g.shown_at, t.shown_at, pa.shown_at, ${countsFrom(person)}::timestamptz), 'epoch')`
 
 /** Of a message `x`: it is unread for the person in the conversation `c` (`countsFor`, M 2.6). */
 const unreadIn = (person: Person) => Prisma.sql`x.conversation_id = c.id AND ${STANDS}
@@ -1357,7 +1353,7 @@ export async function listConversations(person: Person): Promise<ConversationLis
   const threads = await threadsOf(person, named)
   const groups = await prisma.group.findMany({
     where: listed(person),
-    select: { id: true, kind: true, ...NAMED },
+    select: { id: true, kind: true, ...TEAM_NAMED },
   })
   const ids = groups.map(({ id }) => id)
   const standings = await standingsOf(
@@ -1414,7 +1410,7 @@ export async function getChannel(
     select: {
       id: true,
       kind: true,
-      ...NAMED,
+      ...TEAM_NAMED,
       slug: true,
       ended: true,
       conversation: { select: { id: true } },
@@ -1767,6 +1763,7 @@ export async function countUnread(
         JOIN conversations c ON c.id = f.conversation_id
         JOIN groups g ON g.id = c.group_id
         LEFT JOIN groups t ON t.id = g.team_id
+        LEFT JOIN groups pa ON pa.id = coalesce(t.parent_id, g.parent_id)
         LEFT JOIN memberships m ON m.group_id = g.id AND m.user_id = ${me} AND m.status = 'member'
         LEFT JOIN thread_reads r ON r.thread_id = f.id AND r.user_id = ${me}
         WHERE f.id IS DISTINCT FROM ${except}
@@ -3163,7 +3160,7 @@ export async function getEmailSettings(person: Person, ids: string[]): Promise<E
       id: true,
       firstId: true,
       secondId: true,
-      group: { select: { kind: true, ...NAMED } },
+      group: { select: { kind: true, ...TEAM_NAMED } },
     },
   })
   const others = await prisma.user.findMany({
@@ -3306,7 +3303,7 @@ function candidatesOf(
   }: { since: Date; kind?: 'soon' | 'daily'; ids?: string[]; unemailed?: boolean },
 ): Promise<Candidate[]> {
   const read = (mark: Prisma.Sql) =>
-    Prisma.sql`coalesce(greatest(${mark}, mb.member_since, g.shown_at, t.shown_at, p.accepted_at, p.messaging_from), 'epoch')`
+    Prisma.sql`coalesce(greatest(${mark}, mb.member_since, g.shown_at, t.shown_at, pa.shown_at, p.accepted_at, p.messaging_from), 'epoch')`
   const wroteBefore = (before: Prisma.Sql) => Prisma.sql`EXISTS (
     SELECT FROM messages w WHERE x.thread_id IS NOT NULL AND w.author_id = p.id ${before}
       AND (w.id = x.thread_id OR w.thread_id = x.thread_id))`
@@ -3358,6 +3355,7 @@ function candidatesOf(
       JOIN users p ON p.id = reached.user_id
       LEFT JOIN groups g ON g.id = x.group_id
       LEFT JOIN groups t ON t.id = g.team_id
+      LEFT JOIN groups pa ON pa.id = coalesce(t.parent_id, g.parent_id)
       LEFT JOIN memberships mb
         ON mb.group_id = x.group_id AND mb.user_id = p.id AND mb.status = 'member'
       LEFT JOIN read_marks r ON r.conversation_id = x.conversation_id AND r.user_id = p.id
@@ -3787,7 +3785,7 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
         groupId: true,
         firstId: true,
         secondId: true,
-        group: { select: NAMED },
+        group: { select: TEAM_NAMED },
       },
     }),
   ])
