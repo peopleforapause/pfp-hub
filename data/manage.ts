@@ -1,7 +1,7 @@
 import { Prisma, type GroupKind } from '@/generated/prisma/client'
 import { dateOfDay, dayOfDate, hubToday } from '@/lib/days'
 import { hasLead, isProject, isTeam, PROJECTS, TEAMS } from '@/lib/kinds'
-import { localGroupName } from '@/lib/teams'
+import { localGroupName, teamName } from '@/lib/teams'
 import {
   holdersOf,
   isSlug,
@@ -24,7 +24,16 @@ import { eventOf, shownEvents, type GroupEvent } from './events'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { namesFor } from './profiles'
-import { canManage, editedBy, inHub, isAdmin, MANAGED, managedBy, OWN_CONTENT } from './rules'
+import {
+  canManage,
+  editedBy,
+  inHub,
+  isAdmin,
+  MANAGED,
+  managedBy,
+  OWN_CONTENT,
+  visibleTo,
+} from './rules'
 
 // What Manage reads and writes (the project ",create hub v2", Spec 14.1): rule 10 for whoever
 // manages a group (its content), 45 and 46 for a project's tasks and their reports, 53 for a
@@ -61,8 +70,21 @@ const managedFields = {
   recommended: true,
   templateLine: true,
   teamId: true,
-  // Who manages it (`MANAGED`), and the name "Share with" shows of a team's project.
-  team: { select: { leadId: true, name: true } },
+  // Who manages it (`MANAGED`), of a sub-team's project its parent's lead too (rule 76); and
+  // the team "Share with" shows of a team's project, with the team it is part of, where it is a
+  // sub-team, which its family is (`FamilyTeam`).
+  team: {
+    select: {
+      id: true,
+      leadId: true,
+      name: true,
+      slug: true,
+      kind: true,
+      parentId: true,
+      parent: { select: { leadId: true } },
+      _count: { select: { subTeams: true } },
+    },
+  },
   // Of a sub-team, who manages it too (`MANAGED`), and its name, which its emails add (rule 76).
   parent: { select: { leadId: true, name: true } },
   // Whether it waits to be listed (rule 34): "Share with" shows it, and "Joining" how its
@@ -74,6 +96,8 @@ const managedFields = {
   ended: true,
   hidden: true,
   leadId: true,
+  // A starter project moves to no other team (rule 76).
+  starter: true,
   photo: PHOTO,
   // Rule 67: the template it follows, how many projects follow it, and of a template which new
   // local teams get a project of it.
@@ -160,6 +184,12 @@ export type ManagedGroup = Omit<
    * 2026-11-29), for the line in Admin that says so; null for everybody but an admin.
    */
   inIt: InIt | null
+  /**
+   * Of a team's project that may move (rule 76), for whoever manages it: the teams of its team's
+   * family it may be in, its own among them, the parent first, as "Share with" lists them; null
+   * where there is no other (a team without sub-teams), and for anything else.
+   */
+  family: FamilyTeam[] | null
   /** Whether its page has a photo, which its Manage uploads (rule 74): not the vacancy's. */
   takesPhoto: boolean
   /** The address of the photo across the head of its page (rule 74); null for none. */
@@ -238,10 +268,115 @@ export async function getManaged(
         ? await removalOf(managed.id, inIt, tasks.length, roles.length)
         : null,
     inIt,
+    family: manages ? await familyOf(person, managed) : null,
     // Of a project that follows a template, the template's (rule 67).
     takesPhoto: takesPhoto(managed.kind) && managed.followsId === null,
     photo: photoPathOf(photo),
   }
+}
+
+/** A team of a family (rule 76): a national team or a local group, or one of its sub-teams. */
+export type FamilyTeam = { slug: string; name: string }
+
+/**
+ * What a project may move into (rule 76): not a starter project, a template or one that follows
+ * a template, nor a project nobody joins; the same in `moveProject`'s statement.
+ */
+const MOVABLE = {
+  kind: { in: [...PROJECTS] },
+  template: false,
+  starter: false,
+  followsId: null,
+  enrolls: null,
+} satisfies Prisma.GroupWhereInput
+
+/** The teams of a team's family (rule 76): the parent, by its id, and its sub-teams. */
+const familyOfRoot = (rootId: string) =>
+  ({ OR: [{ id: rootId }, { parentId: rootId }] }) satisfies Prisma.GroupWhereInput
+
+/**
+ * Rule 76: the teams that a project of a team's family may be in, which the person may see,
+ * the parent first (`ManagedGroup.family`); null where it may be in no other.
+ */
+async function familyOf(
+  person: Person,
+  project: Pick<ManagedRow, 'kind' | 'template' | 'starter' | 'followsId' | 'enrolls' | 'team'>,
+): Promise<FamilyTeam[] | null> {
+  const { team } = project
+  const movable =
+    isProject(project.kind) &&
+    !project.template &&
+    !project.starter &&
+    project.followsId === null &&
+    project.enrolls === null
+  if (!movable || !team || (team.parentId === null && team._count.subTeams === 0)) return null
+  const teams = await prisma.group.findMany({
+    where: { ...familyOfRoot(team.parentId ?? team.id), AND: [visibleTo(person)] },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    select: { slug: true, name: true, parent: { select: { name: true } } },
+  })
+  if (teams.length < 2) return null
+  // The parent first, then its sub-teams by name, each with the parent's name (`teamName`).
+  const ordered = [...teams.filter((one) => !one.parent), ...teams.filter((one) => one.parent)]
+  return ordered.map((one) => ({ slug: one.slug, name: teamName(one) }))
+}
+
+/**
+ * Rule 76: whoever manages a project of a team's family moves it to another team of that family
+ * that they may see ("Share with" in its Manage): not a starter project, a template or one that
+ * follows a template. Its members who are not in that team join it with that, as one click lets
+ * a member of the parent in (32): each of them is in the parent already. Nobody is emailed, and
+ * its tasks, events, channel and managers stay as they were. True; false, changing nothing, for
+ * anybody else and for anything else.
+ */
+export async function moveProject(
+  person: Person,
+  projectId: string,
+  teamSlug: string,
+): Promise<boolean> {
+  if (!inHub(person)) return false
+  const movable = { id: projectId, ...MOVABLE, AND: [managedBy(person)] }
+  const project = await prisma.group.findFirst({
+    where: movable,
+    select: { team: { select: { id: true, parentId: true } } },
+  })
+  if (!project?.team) return false
+  const from = project.team
+  const to = await prisma.group.findFirst({
+    where: {
+      slug: teamSlug,
+      id: { not: from.id },
+      ...familyOfRoot(from.parentId ?? from.id),
+      AND: [visibleTo(person)],
+    },
+    select: { id: true },
+  })
+  if (!to) return false
+  return prisma.$transaction(async (tx) => {
+    // Still in the team it was in, and still the person's to manage.
+    const { count } = await tx.group.updateMany({
+      where: { ...movable, teamId: from.id },
+      data: { teamId: to.id },
+    })
+    if (count === 0) return false
+    const outside = await tx.membership.findMany({
+      where: {
+        groupId: projectId,
+        status: 'member',
+        user: { memberships: { none: { groupId: to.id, status: 'member' } } },
+      },
+      select: { userId: true },
+    })
+    // As `joinOpen` lets them in: what waited of theirs is settled with that.
+    for (const { userId } of outside) {
+      await tx.membership.upsert({
+        where: { userId_groupId: { userId, groupId: to.id } },
+        create: { userId, groupId: to.id, status: 'member' },
+        update: { status: 'member', trial: false },
+      })
+    }
+    return true
+  })
 }
 
 // Rule 47: who has a part in a group (`InIt`).

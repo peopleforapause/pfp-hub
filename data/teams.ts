@@ -290,8 +290,11 @@ export type TeamPage = TeamCard & {
   leads: string | null
   /** The sub-teams of it that they are in, by name, which they leave with it (rule 76). */
   alsoLeaves: string[]
-  /** Of a national team or a local group, its sub-teams that the person may see (rule 76). */
-  subTeamCards: TeamCard[]
+  /**
+   * Of a national team or a local group, its sub-teams that the person may see (rule 76), none
+   * where it has none; null for a local circle and a sub-team, which have none.
+   */
+  subTeamCards: TeamCard[] | null
   /** Whether they add sub-teams to it (rule 76): its lead and admins, of a national team or a local group. */
   addsSubTeams: boolean
   /**
@@ -429,7 +432,9 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     leave: !inside ? null : access === 'lead' || ledSubTeam ? 'lead' : 'member',
     leads: access === 'lead' ? row.name : (ledSubTeam?.name ?? null),
     alsoLeaves: subTeamsOf(person.id).map(({ name }) => name),
-    subTeamCards: subRows.map((one) => cardOf(person, one, names, subWaiting)),
+    subTeamCards: hasSubTeams(row.kind)
+      ? subRows.map((one) => cardOf(person, one, names, subWaiting))
+      : null,
     addsSubTeams: hasSubTeams(row.kind) && manages,
     becoming:
       row.kind !== 'local_community' || !inside ? null : requests.length > 0 ? 'waiting' : 'open',

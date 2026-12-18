@@ -378,16 +378,6 @@ export function TeamView({
         </Block>
       )}
 
-      {/* Rule 76: of a national team or a local group, where it has any that the person sees. */}
-      {team.subTeamCards.length > 0 && (
-        <Block title="Sub-teams" testId="sub-teams">
-          <Grid>
-            {team.subTeamCards.map((subTeam) => (
-              <TeamCard key={subTeam.id} team={subTeam} standing inParent />
-            ))}
-          </Grid>
-        </Block>
-      )}
       <Block title="Projects" testId="projects">
         {projects.length > 0 ? (
           <Grid>
@@ -398,27 +388,15 @@ export function TeamView({
         ) : (
           <Empty testId="no-projects">No projects yet.</Empty>
         )}
-        {(inside || team.addsSubTeams) && (
-          <p className="mt-4 flex flex-wrap gap-3">
-            {inside && (
-              <Link
-                href={teamProjectPath(team)}
-                className={button.secondary}
-                data-testid="create-project"
-              >
-                Create team project
-              </Link>
-            )}
-            {/* Rule 76: its lead and admins, beside its projects, as no section waits empty. */}
-            {team.addsSubTeams && (
-              <Link
-                href={subTeamPath(team)}
-                className={button.secondary}
-                data-testid="create-sub-team"
-              >
-                Create sub-team
-              </Link>
-            )}
+        {inside && (
+          <p className="mt-4">
+            <Link
+              href={teamProjectPath(team)}
+              className={button.secondary}
+              data-testid="create-project"
+            >
+              Create team project
+            </Link>
           </p>
         )}
       </Block>
@@ -430,6 +408,33 @@ export function TeamView({
               <OpenRole key={role.id} team={team} role={role} />
             ))}
           </Grid>
+        </Block>
+      )}
+      {/* Rule 76: of every national team and local group, below its open roles (Simon,
+          2026-12-18), the sub-teams the person may see, and with none a line that says so; for
+          its lead and admins "Create sub-team" in it. */}
+      {team.subTeamCards && (
+        <Block title="Sub-teams" testId="sub-teams">
+          {team.subTeamCards.length > 0 ? (
+            <Grid>
+              {team.subTeamCards.map((subTeam) => (
+                <TeamCard key={subTeam.id} team={subTeam} standing inParent />
+              ))}
+            </Grid>
+          ) : (
+            <Empty testId="no-sub-teams">No sub-teams yet.</Empty>
+          )}
+          {team.addsSubTeams && (
+            <p className="mt-4">
+              <Link
+                href={subTeamPath(team)}
+                className={button.secondary}
+                data-testid="create-sub-team"
+              >
+                Create sub-team
+              </Link>
+            </p>
+          )}
         </Block>
       )}
 

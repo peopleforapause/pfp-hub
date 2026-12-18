@@ -887,6 +887,8 @@ def around_checks(w, state, path):
         # Rule 69 (since 2026-12-09): a local group's own people see, below its "Group members", whoever else in the hub
         # lives within 30 miles, with "Message": Isaac.
         expect(w.tid("members").locator("h2")).to_have_text("Group members")
+        # Rule 76: a local group has sub-teams too, which its lead creates.
+        expect(w.tid("sub-teams").get_by_test_id("create-sub-team")).to_be_visible()
         expect(w.tid("nearby").locator("h2")).to_have_text("Hub members nearby")
         expect(w.tid("nearby").locator("li")).to_have_text(["IBIsaac B. · Greenville, SC · 5 mi"])
         expect(w.tid("nearby").get_by_test_id("message-person")).to_have_count(1)
@@ -1797,18 +1799,19 @@ def teams_checks(w, state, path):
         expect(w.tid("card-social-media")).to_contain_text("Lead")
         expect(w.tid("card-social-media").get_by_test_id("waiting")).to_have_text("1 to review")
     if path == "/teams/comms" and state in ("accepted", "active", "sub-team-lead", "admin"):
-        # Its sub-teams above its projects, each a team's card without its kind, by its own name.
+        # Its sub-teams below its open roles (Simon, 2026-12-18), each a team's card without its kind, by its own name.
         sub_teams = w.tid("sub-teams")
         expect(sub_teams.locator("h2")).to_have_text("Sub-teams")
         expect(sub_teams.locator("article h3")).to_have_text(["Social media"])
         expect(sub_teams.get_by_test_id("stamp")).to_have_count(0)
         expect(sub_teams).to_contain_text("Led by Caleb")
         order = w.page.locator("main section").evaluate_all("parts => parts.map((part) => part.dataset.testid)")
-        assert order.index("sub-teams") == order.index("projects") - 1, order
-        # Its lead and admins add one, beside "Create team project".
+        assert order.index("sub-teams") == order.index("open-roles") + 1, order
+        assert order.index("members") == order.index("sub-teams") + 1, order
+        # Its lead and admins add one, in Sub-teams.
         if state == "admin":
-            expect(w.tid("create-sub-team")).to_have_attribute("href", "/teams/comms/new-sub-team")
-            expect(w.tid("create-sub-team")).to_have_text("Create sub-team")
+            expect(sub_teams.get_by_test_id("create-sub-team")).to_have_attribute("href", "/teams/comms/new-sub-team")
+            expect(sub_teams.get_by_test_id("create-sub-team")).to_have_text("Create sub-team")
         else:
             expect(w.tid("create-sub-team")).to_have_count(0)
         if state == "sub-team-lead":
@@ -1878,7 +1881,7 @@ def teams_checks(w, state, path):
         expect(view).to_have_text(["View & apply"] * 3)
         expect(view.first).to_have_attribute("href", "/teams/comms/roles/comms-designer")
         expect(view.first).to_have_accessible_name("View & apply: Designer")
-        expect(w.page.locator("h2")).to_have_text(["Sub-teams", "Projects", "Open roles", "Members"])
+        expect(w.page.locator("h2")).to_have_text(["Projects", "Open roles", "Sub-teams", "Members"])
         for members_only in ("resources", "create-project", "leave", "manage"):
             expect(w.tid(members_only)).to_have_count(0)
     if state == "accepted" and path == "/teams/comms/roles/comms-press-officer":
@@ -2004,6 +2007,8 @@ def teams_checks(w, state, path):
         expect(w.tid("card-movie-night")).to_be_visible()
         expect(w.tid("become-group")).to_have_count(0)
     if state == "active" and path == "/teams/asheville":
+        # Rule 76: a local circle has no sub-teams.
+        expect(w.tid("sub-teams")).to_have_count(0)
         # P 19: for a member the description is folded, and she creates a team project below its projects (Spec
         # 21.4); each member edits the local circle's texts in its Manage, its
         # creator no more than the others (Spec 14.1), and any member applies for it to become a local group.
@@ -2052,6 +2057,10 @@ def teams_checks(w, state, path):
         expect(cards.get_by_test_id("badge")).to_have_text(["Your role", "Application sent"])
         expect(cards.nth(1)).to_contain_text("Your role")
     if state == "active" and path == "/teams/community-engagement":
+        # Rule 76: a national team without sub-teams says so, and offers none to create to whoever does not lead it.
+        expect(w.tid("sub-teams").locator("h2")).to_have_text("Sub-teams")
+        expect(w.tid("no-sub-teams")).to_have_text("No sub-teams yet.")
+        expect(w.tid("create-sub-team")).to_have_count(0)
         expect(w.tid("page-head")).to_contain_text("Application sent")
         expect(w.tid("pending")).to_contain_text("Alicia usually reviews")
         expect(w.tid("withdraw")).to_be_visible()
@@ -2074,6 +2083,11 @@ def teams_checks(w, state, path):
         expect(w.tid("event-link")).to_have_attribute("href", "https://example.com/greenville-market")
         expect(w.tid("events")).not_to_contain_text("District office visit")
     if state == "team-lead" and path == "/teams/community-engagement":
+        # Rule 76: its lead creates its first sub-team in the Sub-teams that has none yet.
+        expect(w.tid("no-sub-teams")).to_have_text("No sub-teams yet.")
+        expect(w.tid("sub-teams").get_by_test_id("create-sub-team")).to_have_attribute(
+            "href", "/teams/community-engagement/new-sub-team"
+        )
         expect(w.tid("page-head")).to_contain_text("Lead")
         expect(w.tid("manage").get_by_test_id("waiting")).to_have_text("2")
         w.tid("leave").locator("summary").click()
@@ -6236,6 +6250,10 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("added")).to_have_text("Added Laura Whitfield.")
     admin.goto("/projects/media-outreach")
     expect(admin.tid("members")).to_contain_text("Laura Whitfield")
+    # Rule 76: a project of a team with sub-teams moves among them, by "Share with" in its Manage.
+    admin.goto("/manage/media-outreach")
+    expect(admin.tid("share").locator("option")).to_have_text(["Comms team", "Comms team › Social media"])
+    expect(admin.tid("share")).to_have_value("team:comms")
 
     # Tasks for everyone (Spec 14.2), since 2026-12-10 in the form of every task (round 2 of the vault's item "consider
     # revamping projects so it's not project level quest vs collab but task level"): a new one, its links in its

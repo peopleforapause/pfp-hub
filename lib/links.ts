@@ -239,8 +239,8 @@ export function teamProjectPath(team: { slug: string }): string {
 }
 
 /**
- * "Create sub-team", beside "Create team project" for whoever leads a national team or a local
- * group and admins (data/rules.ts, rule 76; since 2026-12-18).
+ * "Create sub-team", in the Sub-teams of a national team's or a local group's page, for whoever
+ * leads it and admins (data/rules.ts, rule 76; since 2026-12-18).
  */
 export function subTeamPath(team: { slug: string }): string {
   return `/teams/${encodeURIComponent(team.slug)}/new-sub-team`

@@ -657,7 +657,8 @@ import type { Person } from './people'
  *     a local circle has none. Whoever leads the parent and admins add one, with its name and
  *     description, led by whoever added it, a member with that, until they make one of its
  *     members its lead, which they alone do of it besides admins (11). Whoever leads the parent
- *     manages its sub-teams as their own leads do (39), and so reads their channels (56). Each
+ *     manages its sub-teams as their own leads do (39), and their projects as a team's lead
+ *     manages the team's (29), and so reads their channels (56). Each
  *     member of a sub-team is a member of its parent (the trigger `sub_team_parents`): whoever
  *     gets into a sub-team gets into its parent with it, a trial team member where they are one
  *     in the sub-team (41), where an application of theirs to the parent is settled. A member of
@@ -668,7 +669,11 @@ import type { Person } from './people'
  *     lead one of them (19, 21). A hidden parent's sub-teams are hidden with it (14). A
  *     sub-team has no place, no map pin, no starter project (67), nobody nearby (69) and no
  *     Discord role. Teams lists it among the person's own teams alone, after its parent, whose
- *     card names its sub-teams; its parent's page lists those the reader may see.
+ *     card names its sub-teams; its parent's page lists those the reader may see, below its open
+ *     roles, and says so where there are none. Whoever manages a project of the parent or of one
+ *     of its sub-teams moves it to another of them (not a starter project, a template or a
+ *     project that follows one), without an email: the project's members who are not in the
+ *     team it moves to join that team with it, as one click would let them (32).
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
@@ -682,10 +687,11 @@ type Led = Pick<Group, 'leadId'>
 /**
  * What says who manages a group (rules 4, 29 and 39): its lead; of a project also its creator,
  * its team's lead and its managers, but of one that follows a template (67), admins alone; of a
- * sub-team also its parent's lead (76). A local community has no lead: admins alone manage it.
+ * sub-team also its parent's lead, and so of a sub-team's project too (76). A local community
+ * has no lead: admins alone manage it.
  */
 export type Managed = Pick<Group, 'kind' | 'leadId' | 'creatorId' | 'followsId'> & {
-  team: Led | null
+  team: (Led & { parent: Led | null }) | null
   parent: Led | null
   managers: { userId: string }[]
 }
@@ -699,7 +705,7 @@ export const MANAGED = {
   leadId: true,
   creatorId: true,
   followsId: true,
-  team: { select: { leadId: true } },
+  team: { select: { leadId: true, parent: { select: { leadId: true } } } },
   parent: { select: { leadId: true } },
   managers: { where: STILL_MEMBER, select: { userId: true } },
 } satisfies Prisma.GroupSelect
@@ -855,8 +861,9 @@ export function statusIn(
 
 /**
  * Rules 4, 5, 10, 29, 39 and 76: an admin, the group's lead, of a sub-team its parent's lead,
- * and of a project its creator, its team's lead and its managers. A local community, which has
- * no lead, and a project that follows a template (67), admins alone.
+ * and of a project its creator, its team's lead, of a sub-team's project its parent's lead, and
+ * its managers. A local community, which has no lead, and a project that follows a template
+ * (67), admins alone.
  */
 export function canManage(person: Person, group: Managed): boolean {
   if (!inHub(person)) return false
@@ -866,6 +873,8 @@ export function canManage(person: Person, group: Managed): boolean {
   return (
     group.creatorId === person.id ||
     group.team?.leadId === person.id ||
+    // Of a sub-team's project also its parent's lead (rule 76).
+    group.team?.parent?.leadId === person.id ||
     group.managers.some(({ userId }) => userId === person.id)
   )
 }
@@ -886,6 +895,7 @@ export function managedBy(person: Person): Prisma.GroupWhereInput {
       // Only a project has a team, and only a sub-team a parent (rule 76).
       { team: { leadId: person.id } },
       { parent: { leadId: person.id } },
+      { team: { parent: { leadId: person.id } } },
       { kind: { in: [...PROJECTS] }, managers: { some: { userId: person.id, ...STILL_MEMBER } } },
     ],
   }

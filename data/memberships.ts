@@ -29,7 +29,8 @@ import {
 // admin's, or of a project, whoever manages it: rule 51), in `enterByLink` of data/direct-links.ts (a direct link to a
 // project: rule 49) and, for a lead, in `addGroup`, `setLead` and
 // `makeLocalGroup` of data/manage.ts (a community's lead, made in Manage or accepted with its
-// application: data/requests.ts); it ends in `undoDecision` (Undo of an acceptance: rejecting someone accepted
+// application: data/requests.ts), and in `createSubTeam` of data/teams.ts and `moveProject` of
+// data/manage.ts (a sub-team's, which carries no Discord role: rule 76); it ends in `undoDecision` (Undo of an acceptance: rejecting someone accepted
 // is Undo, then Reject), in `removeMember` (Remove, beside a member in Manage), in `leave`
 // (Leave, at the foot of the group's page), and with the group in `removeGroup`; that of a
 // project that is made a template no more (since 2026-11-29: `updateSettings` of

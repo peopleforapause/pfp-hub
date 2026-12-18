@@ -201,11 +201,13 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   // A project of its own is ended, and reopened (rule 35): not one nobody joins, nor a template.
   const ends = isProject(group.kind) && group.enrolls === null && !group.template
   // A project's member is made a manager (rule 29), but not who manages it already as its lead,
-  // its creator or its team's lead; nobody of one that follows a template, which admins alone
-  // manage.
+  // its creator, its team's lead or, of a sub-team's project, the parent's lead (76); nobody of
+  // one that follows a template, which admins alone manage.
   const heads =
     isProject(group.kind) && !group.follows
-      ? [group.leadId, group.creatorId, group.team?.leadId].filter((id) => typeof id === 'string')
+      ? [group.leadId, group.creatorId, group.team?.leadId, group.team?.parent?.leadId].filter(
+          (id) => typeof id === 'string',
+        )
       : null
   // Admins add people to a team or a project that is not hidden and takes people, and whoever
   // manages a project to it (rule 51; to a project since 2026-12-04).
@@ -430,7 +432,8 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
  * Who a project is shared with, last in its content, as "Create a project" says it (since
  * 2026-11-29, in place of Admin's box "Listed for everyone" and of "List it for everyone" at
  * the foot of the project's page), and what the person may do of it. A team's project is its
- * team's, which shows fixed: it is never listed (rule 32). Admins list a project of no team and
+ * team's, which shows fixed: it is never listed (rule 32); of a team's family, whoever manages
+ * it picks another team of the family, which Save moves it to (`family`; rule 76). Admins list a project of no team and
  * unlist it, at once, as the box did (rule 47). Its creator who is no admin asks to list it
  * while it runs, is unlisted and no request of theirs waits (rule 34): "Everyone (needs
  * approval)", which Save sends. Anybody else who manages it sees it fixed, as it is: listed,
@@ -445,6 +448,17 @@ function Sharing({
   person: Person
   kept: Kept | null
 }) {
+  if (group.family) {
+    return (
+      <ShareWith value={`${SHARE.team}${group.team?.slug}`} kept={kept}>
+        {group.family.map(({ slug, name }) => (
+          <option key={slug} value={`${SHARE.team}${slug}`}>
+            {name}
+          </option>
+        ))}
+      </ShareWith>
+    )
+  }
   if (group.team) {
     return (
       <ShareWith value="team" fixed>

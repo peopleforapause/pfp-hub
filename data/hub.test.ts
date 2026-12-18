@@ -72,6 +72,7 @@ import {
   addRole,
   addTask,
   getManaged,
+  moveProject,
   moveTask,
   removeGroup,
   removeRole,
@@ -382,6 +383,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     canConnectDiscord: (person) => canConnectDiscord(person),
     linkDiscord: (person) => linkDiscord(person, '333333333333333333', 'me'),
     getManaged: (person) => getManaged(person, { id: group.id }),
+    // A project of no team, which moves nowhere: the rule asks first (76).
+    moveProject: (person) => moveProject(person, group.id, 'another-group'),
     updateContent: (person) => updateContent(person, group.id, { name: 'Mine now' }),
     // Their own project, which they created and are in (rule 63).
     setJoining: async (person) => {

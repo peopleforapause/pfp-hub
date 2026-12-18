@@ -168,7 +168,8 @@ async function cardsOf(person: Person, where: Prisma.GroupWhereInput): Promise<P
           slug: true,
           kind: true,
           leadId: true,
-          parent: { select: { name: true } },
+          // Its name, which the card adds, and who manages the project too (rule 76).
+          parent: { select: { name: true, leadId: true } },
         },
       },
       tasks: {
@@ -235,7 +236,8 @@ const pageFields = (person: Person, today: string) =>
         slug: true,
         kind: true,
         leadId: true,
-        parent: { select: { name: true } },
+        // Its name, which the page adds, and who manages the project too (rule 76).
+        parent: { select: { name: true, leadId: true } },
         discordChannelId: true,
         ...CARRIES,
         memberships: { where: { userId: person.id, status: 'member' }, select: { id: true } },
@@ -412,11 +414,10 @@ async function pageOf(person: Person, row: PageRow, today: string): Promise<Proj
   const { memberships, requests, tasks, events, team, managers, ...rest } = row
   const { leadId, creatorId, teamId: _teamId, template, instructions, followsId, ...more } = rest
   const { forNewCircles, forNewGroups, _count, ...page } = more
-  // Rule 29: who manages it, besides admins, as its members say it; of one that follows a
-  // template, nobody (rule 67).
-  const managing = new Set(
-    followsId ? [] : [creatorId, team?.leadId, ...managers.map(({ userId }) => userId)],
-  )
+  // Rule 29: who manages it, besides admins, as its members say it, of a sub-team's also its
+  // parent's lead (76); of one that follows a template, nobody (rule 67).
+  const heads = [creatorId, team?.leadId, team?.parent?.leadId]
+  const managing = new Set(followsId ? [] : [...heads, ...managers.map(({ userId }) => userId)])
   const managesOf = (id: string): Manages =>
     id === leadId ? 'lead' : managing.has(id) ? 'manager' : null
   const { discordChannelId: _channel, discordRoleId: _role, photo, ...shownPage } = page
@@ -579,7 +580,7 @@ export async function listTemplates(person: Person): Promise<Template[]> {
       resources: true,
       templateLine: true,
       hidden: true,
-      team: { select: { leadId: true, hidden: true } },
+      team: { select: { leadId: true, hidden: true, parent: { select: { leadId: true } } } },
       tasks: { orderBy: taskOrder, select: { title: true } },
     },
   })
