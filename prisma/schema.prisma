@@ -46,13 +46,15 @@ enum Standing {
 /// A project, whose tasks are its members' (until 2026-12-10 a quest, with steps that everyone
 /// went through, or a collab, with tasks: the vault's item "consider revamping projects so it's
 /// not project level quest vs collab but task level"); a team is a local community, a local
-/// group or a national team; and the vacancy that is left (Spec 12).
+/// group, a national team, or a sub-team of a national team or a local group (`parentId`; rule
+/// 76); and the vacancy that is left (Spec 12).
 enum GroupKind {
   project
   local_community
   local_group
   national_team
   vacancy
+  sub_team
 
   @@map("group_kind")
 }
@@ -345,6 +347,12 @@ model Group {
   teamId    String? @map("team_id")
   team      Group?  @relation("TeamProjects", fields: [teamId], references: [id], onDelete: Cascade)
   projects  Group[] @relation("TeamProjects")
+  /// Of a sub-team, and of nothing else (the check `groups_sub_team_parent`): the national team or
+  /// local group it is part of, which is no sub-team (rule 76; since 2026-12-18). Each of its
+  /// members is a member of that team (the trigger `sub_team_parents`), and it goes with it.
+  parentId  String? @map("parent_id")
+  parent    Group?  @relation("SubTeams", fields: [parentId], references: [id], onDelete: Cascade)
+  subTeams  Group[] @relation("SubTeams")
   /// Who created it: a project, a local community. None for what the core team added.
   creatorId String? @map("creator_id")
   creator   User?   @relation("GroupCreator", fields: [creatorId], references: [id], onDelete: SetNull)
@@ -439,6 +447,7 @@ model Group {
   photo        PagePhoto?
 
   @@index([teamId])
+  @@index([parentId])
   @@index([followsId])
   @@map("groups")
 }

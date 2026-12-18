@@ -1,6 +1,7 @@
 import type { Ending, MembershipStatus, Prisma } from '@/generated/prisma/client'
 import { dayOfDate, hubToday } from '@/lib/days'
 import { carriesDiscord, PROJECTS, TEAMS } from '@/lib/kinds'
+import { teamName } from '@/lib/teams'
 import { nameTooLong } from '@/lib/text'
 import { CARRIES } from './discord'
 import {
@@ -73,7 +74,7 @@ const ownOpen = (person: Person) =>
 const ownProgress = (person: Person) =>
   ({ where: { userId: person.id }, select: { doneAt: true } }) satisfies Prisma.Task$progressArgs
 
-/** The team a project is of, as its card and page name it. */
+/** The team a project is of, as its card and page name it: a sub-team with its parent (rule 76). */
 type Team = { name: string; slug: string; kind: (typeof TEAMS)[number] }
 
 export type ProjectCard = Omit<
@@ -161,7 +162,15 @@ async function cardsOf(person: Person, where: Prisma.GroupWhereInput): Promise<P
     select: {
       ...cardFields,
       ...ownPart(person),
-      team: { select: { name: true, slug: true, kind: true, leadId: true } },
+      team: {
+        select: {
+          name: true,
+          slug: true,
+          kind: true,
+          leadId: true,
+          parent: { select: { name: true } },
+        },
+      },
       tasks: {
         where: { OR: [{ everyone: true }, ownOpen(person)] },
         orderBy: taskOrder,
@@ -187,7 +196,7 @@ async function cardsOf(person: Person, where: Prisma.GroupWhereInput): Promise<P
     const leads = leadId === person.id || creatorId === person.id
     return {
       ...card,
-      team: team && { name: team.name, slug: team.slug, kind: team.kind as Team['kind'] },
+      team: team && { name: teamName(team), slug: team.slug, kind: team.kind as Team['kind'] },
       membership,
       listing: requests.length > 0,
       nextEvent: nextEventOf(events),
@@ -226,6 +235,7 @@ const pageFields = (person: Person, today: string) =>
         slug: true,
         kind: true,
         leadId: true,
+        parent: { select: { name: true } },
         discordChannelId: true,
         ...CARRIES,
         memberships: { where: { userId: person.id, status: 'member' }, select: { id: true } },
@@ -486,7 +496,7 @@ async function pageOf(person: Person, row: PageRow, today: string): Promise<Proj
     lead: lead && { id: lead.id, name: named(lead) },
     expectations,
     questions,
-    team: team && { name: team.name, slug: team.slug, kind: team.kind as Team['kind'] },
+    team: team && { name: teamName(team), slug: team.slug, kind: team.kind as Team['kind'] },
     membership,
     listing: requests.length > 0,
     nextEvent: runs ? dayOfDate(events.find(({ day }) => day !== null)?.day ?? null) : null,
@@ -709,17 +719,19 @@ const ownTeams = (person: Person) =>
   }) satisfies Prisma.GroupWhereInput
 
 /**
- * Rule 33: the teams whose project the person may create, by name: what "Create a project"
- * offers beside a private project and one listed for everyone (the vault's project ",get
- * protest project template live on the hub", Spec 14.7).
+ * Rule 33: the teams whose project the person may create, by name, a sub-team with its parent's
+ * (rule 76): what "Create a project" offers beside a private project and one listed for everyone
+ * (the vault's project ",get protest project template live on the hub", Spec 14.7).
  */
 export async function listOwnTeams(person: Person): Promise<{ slug: string; name: string }[]> {
   if (!inHub(person)) return []
-  return prisma.group.findMany({
+  const teams = await prisma.group.findMany({
     where: ownTeams(person),
-    orderBy: [{ name: 'asc' }, { id: 'asc' }],
-    select: { slug: true, name: true },
+    select: { slug: true, name: true, parent: { select: { name: true } } },
   })
+  return teams
+    .map((team) => ({ slug: team.slug, name: teamName(team) }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug))
 }
 
 /**
@@ -843,7 +855,12 @@ export async function claimTeamEmails(
   if (count === 0) return null
   const { team, ...project } = await prisma.group.findUniqueOrThrow({
     where: { id: projectId },
-    select: { id: true, name: true, ...PLACE, team: { select: { id: true, name: true } } },
+    select: {
+      id: true,
+      name: true,
+      ...PLACE,
+      team: { select: { id: true, name: true, parent: { select: { name: true } } } },
+    },
   })
   const to = await prisma.user.findMany({
     where: {
@@ -855,7 +872,7 @@ export async function claimTeamEmails(
     select: { id: true, email: true },
     orderBy: { id: 'asc' },
   })
-  return { project, team: team!.name, to }
+  return { project, team: teamName(team!), to }
 }
 
 /**

@@ -7,6 +7,7 @@ import { stateOfZip } from '@/lib/zip'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { IN_HUB, inHub, isAdmin, managedBy, SHARED, visibleTo, writesTo } from './rules'
+import { teamName } from '@/lib/teams'
 
 // The people of the hub and their profiles (rule 6; the project ",create hub v2", Spec 16; P 20).
 // The list of them is the map's (data/map.ts), which stands where the People page stood.
@@ -34,6 +35,9 @@ export type PersonRow = Prisma.UserGetPayload<{ select: typeof shown }> & {
    */
   messaging: boolean
 }
+
+/** A sub-team's parent, whose name a profile adds to its own (rule 76: `teamName`). */
+const NAMED = { select: { name: true } } as const
 
 /** The teams the viewer may see (rule 14). */
 function teamsFor(viewer: Person) {
@@ -187,13 +191,13 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
       heardFromOther: true,
       heardFromSearch: true,
       // A lead is a member of what they lead (rule 11), with a membership or without.
-      ledGroups: { where: team, select: { name: true, slug: true, kind: true } },
+      ledGroups: { where: team, select: { name: true, slug: true, kind: true, parent: NAMED } },
       memberships: {
         where: { status: own ? { in: ['member', 'pending'] } : 'member', group: team },
         select: {
           status: true,
           trial: true,
-          group: { select: { name: true, slug: true, kind: true, leadId: true } },
+          group: { select: { name: true, slug: true, kind: true, leadId: true, parent: NAMED } },
         },
       },
     },
@@ -211,13 +215,11 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
   } = profile
   const reviews = isAdmin(viewer) && !own
   // Of the kinds of a team alone, which the query asked for.
-  const teamOf = (
-    { name, slug, kind }: (typeof ledGroups)[number],
-    access: TeamAccess,
-  ): TeamOf => ({
-    name,
-    slug,
-    kind: kind as TeamKind,
+  const teamOf = (group: (typeof ledGroups)[number], access: TeamAccess): TeamOf => ({
+    // A sub-team's with its parent's (rule 76).
+    name: teamName(group),
+    slug: group.slug,
+    kind: group.kind as TeamKind,
     access,
   })
   const teams = [

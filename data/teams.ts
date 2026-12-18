@@ -1,5 +1,13 @@
 import type { Prisma } from '@/generated/prisma/client'
-import { carriesDiscord, isLocal, TEAMS, type TeamKind, type TeamAccess } from '@/lib/kinds'
+import {
+  carriesDiscord,
+  hasSubTeams,
+  isLocal,
+  PARENTS,
+  TEAMS,
+  type TeamKind,
+  type TeamAccess,
+} from '@/lib/kinds'
 import { NEARBY_MILES } from '@/lib/links'
 import { milesWithin, spotOfGroup } from '@/lib/map'
 import { pointOfTown } from '@/lib/places'
@@ -14,7 +22,16 @@ import type { Person } from './people'
 import { prisma } from './prisma'
 import { byName, namesFor, type Names } from './profiles'
 import { PHOTO, photoPathOf } from './page-photos'
-import { canManage, editsAsMember, IN_HUB, inHub, MANAGED, visibleTo, writesTo } from './rules'
+import {
+  canManage,
+  editsAsMember,
+  IN_HUB,
+  inHub,
+  MANAGED,
+  managedBy,
+  visibleTo,
+  writesTo,
+} from './rules'
 
 // Teams (the project ",create hub v2", Spec 12, 14 and 15; P 17 to 19; rules 39 to 43 of
 // data/rules.ts): what the tab Teams lists, a team's page, with its roles (rule 53), a role's
@@ -45,6 +62,25 @@ const cardFields = (person: Person) =>
     memberships: { where: { userId: person.id }, select: { status: true, trial: true } },
     /** Its next event's day (rule 71). */
     events: nextEvent(),
+    /**
+     * Of a sub-team its parent, who manages it (`MANAGED`) and whether the person is in it, whom
+     * one click lets into the sub-team (rule 76).
+     */
+    parent: {
+      select: {
+        leadId: true,
+        kind: true,
+        name: true,
+        slug: true,
+        memberships: { where: { userId: person.id, status: 'member' }, select: { id: true } },
+      },
+    },
+    /** Of a national team or a local group, its sub-teams that the person may see, by name. */
+    subTeams: {
+      where: { AND: [visibleTo(person)] },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      select: { name: true },
+    },
   }) satisfies Prisma.GroupSelect
 
 type CardRow = Prisma.GroupGetPayload<{ select: ReturnType<typeof cardFields> }>
@@ -71,6 +107,10 @@ export type TeamCard = Pick<
   waiting: number | null
   /** The day of its next event, today's or ahead (rule 71); null for none. */
   nextEvent: string | null
+  /** Of a sub-team, the team it is part of (rule 76); null for any other. */
+  parent: { kind: TeamKind; name: string; slug: string } | null
+  /** Of a national team or a local group, the names of its sub-teams that the person may see. */
+  subTeams: string[]
 }
 
 /** Rule 41: what the person is in a team, from its lead and their own membership. */
@@ -84,9 +124,13 @@ function accessOf(person: Person, { leadId, memberships }: CardRow): TeamAccess 
 /** Whether it is one of being in the team: its lead, a team member, a trial team member. */
 const isIn = (access: TeamAccess | null) => access !== null && access !== 'applied'
 
-/** How the person gets into a team (`TeamCard.way`). */
+/**
+ * How the person gets into a team (`TeamCard.way`): into a sub-team of a team they are in with
+ * one click, and else as into its parent (rule 76), whose way it has (`createSubTeam`).
+ */
 function wayInto(person: Person, row: CardRow): TeamCard['way'] {
   if (accessOf(person, row) !== null || row.hidden) return null
+  if (row.parent && row.parent.memberships.length > 0) return 'join'
   return !row.byApplication ? 'join' : person.isAdmin ? 'admin' : 'apply'
 }
 
@@ -97,9 +141,11 @@ function cardOf(
   named: Names,
   waiting: Map<string, number> = new Map(),
 ): TeamCard {
-  const { id, name, slug, description, place, lead, hidden, zip } = row
+  const { id, name, slug, description, place, lead, hidden, zip, parent } = row
   return {
     ...{ id, name, slug, description, place, hidden },
+    parent: parent && { kind: parent.kind as TeamKind, name: parent.name, slug: parent.slug },
+    subTeams: row.subTeams.map((one) => one.name),
     lead: lead && { id: lead.id, name: named(lead) },
     // Of the kinds of a team alone, which the query asked for.
     kind: row.kind as TeamKind,
@@ -138,10 +184,16 @@ export async function listTeams(person: Person): Promise<TeamLists> {
   const cards = rows.map((row) => cardOf(person, row, named, waiting))
   const far = (card: TeamCard) => card.miles ?? Infinity
   const local = cards.filter((card) => isLocal(card.kind)).sort((a, b) => far(a) - far(b))
+  // Rule 76: each sub-team of theirs right after its parent, where that is theirs too.
+  const own = cards.filter((card) => card.access !== null)
+  const tops = own
+    .filter((card) => card.parent === null)
+    .sort((a, b) => TEAMS.indexOf(a.kind) - TEAMS.indexOf(b.kind))
+  const below = (top: TeamCard | null) =>
+    own.filter((card) => card.parent && card.parent.slug === top?.slug)
+  const placed = tops.flatMap((top) => [top, ...below(top)])
   return {
-    yours: cards
-      .filter((card) => card.access !== null)
-      .sort((a, b) => TEAMS.indexOf(a.kind) - TEAMS.indexOf(b.kind)),
+    yours: [...placed, ...own.filter((card) => !placed.includes(card))],
     nearby: local.filter((card) => card.way !== null && far(card) <= NEARBY_MILES),
     local,
     national: cards.filter((card) => card.kind === 'national_team' && card.access === null),
@@ -194,6 +246,8 @@ export type TeamMember = {
   id: string
   name: string
   access: Exclude<TeamAccess, 'applied'>
+  /** Of a national team or a local group, the sub-teams they are in that show here (rule 76). */
+  subTeams: { name: string; slug: string }[]
   /** The roles they hold in the team, by name (rule 53). */
   roles: RoleName[]
   /** "Message" stands beside them (rule 62): the reader and they both have messaging. */
@@ -227,8 +281,19 @@ export type TeamPage = TeamCard & {
    * member of, whose description and resources each member edits there (rule 39).
    */
   canEdit: boolean
-  /** Whether Leave is theirs (rule 21): `lead` for its lead, who hands it over first. */
+  /**
+   * Whether Leave is theirs (rule 21): `lead` for its lead, and for the lead of one of its
+   * sub-teams (`leads`), who hands it over first (rule 76).
+   */
   leave: 'member' | 'lead' | null
+  /** What keeps its lead from leaving: the team, or a sub-team of it that they lead, by name. */
+  leads: string | null
+  /** The sub-teams of it that they are in, by name, which they leave with it (rule 76). */
+  alsoLeaves: string[]
+  /** Of a national team or a local group, its sub-teams that the person may see (rule 76). */
+  subTeamCards: TeamCard[]
+  /** Whether they add sub-teams to it (rule 76): its lead and admins, of a national team or a local group. */
+  addsSubTeams: boolean
   /**
    * For a member of a local community (rule 43): whether they may send its application to
    * become a local group (`open`), or it waits for the admins (`waiting`). Null otherwise.
@@ -302,6 +367,32 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     },
   })
   const named = (held: typeof roles) => held.map(({ id, name }): RoleName => ({ id, name }))
+  // Rule 76: of a national team or a local group, its sub-teams that the person may see, as
+  // cards, and who is in each of them; and the one of them the person leads, if any.
+  const shownSubTeams = { parentId: row.id, AND: [visibleTo(person)] }
+  const [subRows, inSubTeams, ledSubTeam] = hasSubTeams(row.kind)
+    ? await Promise.all([
+        prisma.group.findMany({
+          where: shownSubTeams,
+          orderBy: [{ name: 'asc' }, { id: 'asc' }],
+          select: cardFields(person),
+        }),
+        prisma.membership.findMany({
+          where: { status: 'member', group: shownSubTeams },
+          orderBy: { group: { name: 'asc' } },
+          select: { userId: true, group: { select: { name: true, slug: true } } },
+        }),
+        prisma.group.findFirst({
+          where: { parentId: row.id, leadId: person.id },
+          select: { name: true },
+        }),
+      ])
+    : [[], [], null]
+  const subWaiting = await countWaiting(
+    subRows.filter((one) => canManage(person, one)).map(({ id }) => id),
+  )
+  const subTeamsOf = (userId: string) =>
+    inSubTeams.filter((one) => one.userId === userId).map(({ group }) => group)
   const order = ['lead', 'member', 'trial']
   const members = rows
     .map(({ trial, user }): TeamMember => {
@@ -311,6 +402,7 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
         id: user.id,
         name: names(user),
         access: lead ? 'lead' : trial ? 'trial' : 'member',
+        subTeams: subTeamsOf(user.id),
         roles: named(held),
         messaging: writesTo(person, user),
       }
@@ -334,7 +426,11 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     discord: inside && carries ? { channelId: discordChannelId } : null,
     canManage: manages,
     canEdit: manages || editsAsMember(person, row, row.memberships[0]?.status ?? null),
-    leave: !inside ? null : access === 'lead' ? 'lead' : 'member',
+    leave: !inside ? null : access === 'lead' || ledSubTeam ? 'lead' : 'member',
+    leads: access === 'lead' ? row.name : (ledSubTeam?.name ?? null),
+    alsoLeaves: subTeamsOf(person.id).map(({ name }) => name),
+    subTeamCards: subRows.map((one) => cardOf(person, one, names, subWaiting)),
+    addsSubTeams: hasSubTeams(row.kind) && manages,
     becoming:
       row.kind !== 'local_community' || !inside ? null : requests.length > 0 ? 'waiting' : 'open',
     photo: photoPathOf(photo),
@@ -577,6 +673,57 @@ export async function createCommunity(
   )
   await startCircleProjects(created.id)
   return { ...created, created: true }
+}
+
+/** A new sub-team's name and description (rule 76). */
+export type NewSubTeam = { name: string; description: string }
+
+/**
+ * Rule 76: whoever leads a national team or a local group, and an admin, adds a sub-team to it
+ * ("Create sub-team" on its page), at the address its name gives, joined as its parent is (a
+ * member of the parent joins it with one click: `joinOpen`), led by whoever added it, who is a
+ * member of it with that and so of its parent (the trigger `sub_team_parents`), until they make
+ * one of its members its lead in its Manage (`setLead`). It starts with nothing else, and gets no
+ * starter project, no place and no Discord role. One of the same name added to the same team
+ * within the last minute is the same form sent twice: that one is returned. Null, adding
+ * nothing, for anybody else, for a team that is no national team or local group (a sub-team
+ * among them: one level deep), and for a name longer than a name may be (`NAME_MAX`).
+ */
+export async function createSubTeam(
+  person: Person,
+  parentSlug: string,
+  { name, description }: NewSubTeam,
+): Promise<{ id: string; kind: 'sub_team'; slug: string } | null> {
+  if (!inHub(person) || !name || nameTooLong(name)) return null
+  const parent = await prisma.group.findFirst({
+    where: { slug: parentSlug, kind: { in: [...PARENTS] }, AND: [managedBy(person)] },
+    select: { id: true, byApplication: true },
+  })
+  if (!parent) return null
+  const made = { id: true, slug: true } satisfies Prisma.GroupSelect
+  const twin = await prisma.group.findFirst({
+    where: { parentId: parent.id, name, createdAt: { gte: new Date(Date.now() - 60_000) } },
+    select: made,
+  })
+  if (twin) return { ...twin, kind: 'sub_team' }
+  // A membership that begins without an application.
+  const admitted = { status: 'member', decidedAt: new Date(), decidedById: person.id } as const
+  const created = await createAtFreeAddress('sub_team', name, (slug) =>
+    prisma.group.create({
+      data: {
+        kind: 'sub_team',
+        name,
+        slug,
+        description,
+        parentId: parent.id,
+        byApplication: parent.byApplication,
+        leadId: person.id,
+        memberships: { create: { userId: person.id, ...admitted } },
+      },
+      select: made,
+    }),
+  )
+  return { ...created, kind: 'sub_team' }
 }
 
 /**

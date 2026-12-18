@@ -1,0 +1,205 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createGroup, createMembership, createPerson } from '@/test/factories'
+import { setLead, updateContent, updateSettings } from './manage'
+import { applyTo, decide, joinOpen, leave, removeMember } from './memberships'
+import type { Person } from './people'
+import { prisma } from './prisma'
+import { listOwnTeams } from './projects'
+import { createSubTeam, getTeam, listTeams } from './teams'
+
+// Rule 76 (data/rules.ts; the vault's item "let hub teams have sub-teams, one level deep"), on a
+// small world: the Comms team, a national team that its lead and one more member are in; the
+// Greenville group, a local group, with its lead; an admin in neither; and somebody in the hub
+// who is in nothing.
+
+let admin: Person, teamLead: Person, member: Person, groupLead: Person, outsider: Person
+let comms: { id: string; slug: string }, greenville: { id: string; slug: string }
+
+const NEW = { name: 'Social media', description: 'Our accounts.' }
+
+/** The person's status in a team, or null. */
+async function statusIn(person: Person, team: { id: string }) {
+  const row = await prisma.membership.findUnique({
+    where: { userId_groupId: { userId: person.id, groupId: team.id } },
+  })
+  return row && { status: row.status, trial: row.trial }
+}
+
+/** The Comms team's sub-team "Social media", made by its lead. */
+async function socialMedia() {
+  const made = await createSubTeam(teamLead, comms.slug, NEW)
+  return prisma.group.findUniqueOrThrow({ where: { id: made!.id } })
+}
+
+beforeEach(async () => {
+  admin = await createPerson({ name: 'Admin', isAdmin: true })
+  teamLead = await createPerson({ name: 'Team Lead' })
+  member = await createPerson({ name: 'Member' })
+  groupLead = await createPerson({ name: 'Group Lead' })
+  outsider = await createPerson({ name: 'Outsider' })
+  comms = await createGroup({ kind: 'national_team', name: 'Comms team', leadId: teamLead.id })
+  await createMembership(teamLead.id, comms.id, 'member')
+  await createMembership(member.id, comms.id, 'member')
+  greenville = await createGroup({
+    kind: 'local_group',
+    byApplication: false,
+    name: 'Greenville for a Pause',
+    leadId: groupLead.id,
+  })
+  await createMembership(groupLead.id, greenville.id, 'member')
+})
+
+describe('rule 76: a national team or a local group has sub-teams, one level deep', () => {
+  it('lets whoever leads the team, and admins, add one, led by whoever added it', async () => {
+    const made = await createSubTeam(teamLead, comms.slug, NEW)
+    expect(made).toMatchObject({ kind: 'sub_team', slug: 'social-media' })
+    const row = await prisma.group.findUniqueOrThrow({ where: { id: made!.id } })
+    // Joined as its parent is: a national team's by application.
+    expect(row).toMatchObject({
+      kind: 'sub_team',
+      parentId: comms.id,
+      leadId: teamLead.id,
+      byApplication: true,
+      description: 'Our accounts.',
+    })
+    expect(await statusIn(teamLead, row)).toEqual({ status: 'member', trial: false })
+    // The same form sent twice is the one sub-team.
+    expect(await createSubTeam(teamLead, comms.slug, NEW)).toEqual(made)
+    // A local group's is joined with one click.
+    const outreach = await createSubTeam(groupLead, greenville.slug, { ...NEW, name: 'Outreach' })
+    expect(await prisma.group.findUniqueOrThrow({ where: { id: outreach!.id } })).toMatchObject({
+      parentId: greenville.id,
+      byApplication: false,
+    })
+    // An admin who is in neither is in the sub-team they add, and so in its parent.
+    const press = await createSubTeam(admin, comms.slug, { ...NEW, name: 'Press' })
+    expect(await statusIn(admin, press!)).toEqual({ status: 'member', trial: false })
+    expect(await statusIn(admin, comms)).toEqual({ status: 'member', trial: false })
+  })
+
+  it('adds none for anybody else, none to a local circle, and none to a sub-team', async () => {
+    expect(await createSubTeam(member, comms.slug, NEW)).toBeNull()
+    expect(await createSubTeam(groupLead, comms.slug, NEW)).toBeNull()
+    const circle = await createGroup({ kind: 'local_community', byApplication: false })
+    expect(await createSubTeam(admin, circle.slug, NEW)).toBeNull()
+    const made = await socialMedia()
+    expect(await createSubTeam(teamLead, made.slug, { ...NEW, name: 'Deeper' })).toBeNull()
+    expect(await createSubTeam(admin, made.slug, { ...NEW, name: 'Deeper' })).toBeNull()
+    expect(await prisma.group.count({ where: { kind: 'sub_team' } })).toBe(1)
+    // Its page offers it to whoever adds one, and to nobody else.
+    expect(await getTeam(teamLead, comms.slug)).toMatchObject({ addsSubTeams: true })
+    expect(await getTeam(admin, comms.slug)).toMatchObject({ addsSubTeams: true })
+    expect(await getTeam(member, comms.slug)).toMatchObject({ addsSubTeams: false })
+    expect(await getTeam(admin, made.slug)).toMatchObject({ addsSubTeams: false })
+  })
+
+  it('lets a member of the parent join with one click, and whoever else gets in as the parent is got into', async () => {
+    const made = await socialMedia()
+    expect(await getTeam(member, made.slug)).toMatchObject({ way: 'join' })
+    expect(await getTeam(outsider, made.slug)).toMatchObject({ way: 'apply' })
+    expect(await joinOpen(outsider, made.slug)).toBeNull()
+    expect(await joinOpen(member, made.slug)).toMatchObject({ slug: made.slug })
+    expect(await statusIn(member, made)).toEqual({ status: 'member', trial: false })
+    // Its lead, or the parent's, accepts an application: a trial team member of both.
+    expect(await applyTo(outsider, made.id, 'Please')).not.toBeNull()
+    expect(await statusIn(outsider, comms)).toBeNull()
+    const waiting = await prisma.membership.findFirstOrThrow({
+      where: { userId: outsider.id, groupId: made.id },
+    })
+    expect(await decide(member, waiting.id, 'member')).toBeNull()
+    expect(await decide(teamLead, waiting.id, 'member')).toMatchObject({ status: 'member' })
+    expect(await statusIn(outsider, made)).toEqual({ status: 'member', trial: true })
+    expect(await statusIn(outsider, comms)).toEqual({ status: 'member', trial: true })
+    // Under a local group, one click puts anybody into both.
+    const outreach = await createSubTeam(groupLead, greenville.slug, { ...NEW, name: 'Outreach' })
+    expect(await getTeam(outsider, outreach!.slug)).toMatchObject({ way: 'join' })
+    expect(await joinOpen(outsider, outreach!.slug)).not.toBeNull()
+    expect(await statusIn(outsider, greenville)).toEqual({ status: 'member', trial: false })
+  })
+
+  it('settles an application to the parent with the sub-team’s acceptance', async () => {
+    const made = await socialMedia()
+    await applyTo(outsider, comms.id, 'To Comms')
+    await applyTo(outsider, made.id, 'To social media')
+    const waiting = await prisma.membership.findFirstOrThrow({
+      where: { userId: outsider.id, groupId: made.id },
+    })
+    await decide(teamLead, waiting.id, 'member')
+    expect(await statusIn(outsider, comms)).toEqual({ status: 'member', trial: true })
+  })
+
+  it('lets the parent’s lead manage it and name its lead, and nobody else but admins', async () => {
+    const made = await socialMedia()
+    await joinOpen(member, made.slug)
+    expect(await setLead(member, made.id, member.id)).toBe(false)
+    expect(await setLead(teamLead, made.id, member.id)).toBe(true)
+    expect(await prisma.group.findUniqueOrThrow({ where: { id: made.id } })).toMatchObject({
+      leadId: member.id,
+    })
+    // Its lead now, the parent's lead still manages it; the sub-team's lead manages no parent.
+    expect(await getTeam(teamLead, made.slug)).toMatchObject({ canManage: true, access: 'member' })
+    expect(await updateContent(teamLead, made.id, { description: 'Ours' })).toBe(true)
+    expect(await getTeam(member, comms.slug)).toMatchObject({ canManage: false })
+    expect(await updateContent(member, comms.id, { description: 'Mine' })).toBe(false)
+    // The parent's lead names no lead of the parent itself.
+    expect(await setLead(teamLead, comms.id, member.id)).toBe(false)
+  })
+
+  it('ends a member’s sub-teams with their membership of the parent, and keeps the parent when they leave a sub-team', async () => {
+    const made = await socialMedia()
+    await joinOpen(member, made.slug)
+    expect(await getTeam(member, comms.slug)).toMatchObject({
+      leave: 'member',
+      alsoLeaves: ['Social media'],
+    })
+    expect(await leave(member, made.slug, 'member')).not.toBeNull()
+    expect(await statusIn(member, comms)).toEqual({ status: 'member', trial: false })
+    await joinOpen(member, made.slug)
+    expect(await leave(member, comms.slug, 'member')).not.toBeNull()
+    expect(await statusIn(member, made)).toBeNull()
+    // Removed from the parent, too; and an application to a sub-team goes with it.
+    await createMembership(member.id, comms.id, 'member')
+    await joinOpen(member, made.slug)
+    expect(await removeMember(teamLead, comms.id, member.id)).toBe(true)
+    expect(await statusIn(member, made)).toBeNull()
+  })
+
+  it('keeps the lead of a sub-team in the parent until someone else leads it', async () => {
+    const made = await socialMedia()
+    await joinOpen(member, made.slug)
+    await setLead(teamLead, made.id, member.id)
+    expect(await getTeam(member, comms.slug)).toMatchObject({
+      leave: 'lead',
+      leads: 'Social media',
+    })
+    expect(await leave(member, comms.slug, 'member')).toBeNull()
+    expect(await removeMember(teamLead, comms.id, member.id)).toBe(false)
+    expect(await statusIn(member, comms)).toEqual({ status: 'member', trial: false })
+  })
+
+  it('lists it after its parent among the person’s own teams alone, names it on the parent’s card and page, and hides it with its parent', async () => {
+    const made = await socialMedia()
+    await joinOpen(member, made.slug)
+    const lists = await listTeams(outsider)
+    expect(lists.national.map(({ slug }) => slug)).toEqual([comms.slug])
+    expect(lists.national[0]).toMatchObject({ subTeams: ['Social media'] })
+    expect((await listTeams(member)).yours.map(({ slug }) => slug)).toEqual([comms.slug, made.slug])
+    const page = await getTeam(outsider, comms.slug)
+    expect(page?.subTeamCards.map(({ slug }) => slug)).toEqual([made.slug])
+    expect(page?.members.find(({ id }) => id === member.id)).toMatchObject({
+      subTeams: [{ name: 'Social media', slug: made.slug }],
+    })
+    expect(await getTeam(outsider, made.slug)).toMatchObject({
+      parent: { slug: comms.slug, name: 'Comms team' },
+    })
+    // Where it stands alone, it says whose it is.
+    expect(await listOwnTeams(member)).toContainEqual({
+      slug: made.slug,
+      name: 'Comms team › Social media',
+    })
+    // Hidden with its parent, but to whoever manages it.
+    await updateSettings(admin, comms.id, { hidden: true })
+    expect(await getTeam(outsider, made.slug)).toBeNull()
+    expect(await getTeam(teamLead, made.slug)).not.toBeNull()
+  })
+})

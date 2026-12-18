@@ -65,6 +65,7 @@ import { readSought } from '@/lib/profile'
 import { readJoining, SHARE } from '@/lib/projects'
 import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
+import { teamName } from '@/lib/teams'
 
 // The actions of Manage (the project ",create hub v2", Spec 14.1). Who may do what is the
 // data-access module's (rules 10, 11, 44 to 48, 53 and 73). A form that is not saved, for what it
@@ -286,17 +287,19 @@ export async function saveRole(formData: FormData): Promise<void> {
  */
 function tellOfParts(
   person: Person,
-  group: { kind: ManagedGroup['kind']; name: string },
+  group: { kind: ManagedGroup['kind']; name: string; parent?: { name: string } | null },
   userIds: string[],
   part: Part,
   path: string,
 ): void {
   const told = userIds.filter((id) => id !== person.id)
   if (told.length === 0) return
+  // A sub-team's with its parent's (rule 76).
+  const named = { kind: group.kind, name: teamName(group) }
   after(async () => {
     for (const id of told) {
       const one = await getPerson(id)
-      if (one) await tellOfPart(one, group, part, path, person)
+      if (one) await tellOfPart(one, named, part, path, person)
     }
   })
 }

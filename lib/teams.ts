@@ -1,6 +1,6 @@
-import type { NewCommunity } from '@/data/teams'
+import type { NewCommunity, NewSubTeam } from '@/data/teams'
 import { firstOf } from './format'
-import { lines, markdown, NAME_MAX, nameTooLong, oneLine, refuse } from './text'
+import { lines, markdown, NAME_MAX, NAME_TOO_LONG, nameTooLong, oneLine, refuse } from './text'
 import { isState } from './zip'
 
 // What the forms of the tab Teams may hold (P 18, 19). The forms tell the browser the same,
@@ -19,6 +19,15 @@ export function communityName(town: string): string {
 }
 
 const CIRCLE_ENDING = ` ${COMMUNITY_SUFFIX}`
+
+/**
+ * A team's name where it stands on its own: of a sub-team its parent's too, "Comms team › Social
+ * media" (rule 76): in Messages, an email, a project's card, a profile, Your teams. Its own page
+ * and its parent's say its name alone.
+ */
+export function teamName({ name, parent }: { name: string; parent?: { name: string } | null }) {
+  return parent ? `${parent.name} › ${name}` : name
+}
 
 /**
  * The name a local circle takes as it becomes a local group (rule 48; Simon, 2026-12-01): a name
@@ -73,4 +82,15 @@ export function readLocalGroupRequest(
     !text && 'What your circle has done so far is empty.',
   ])
   return refused ? null : { leadId, text }
+}
+
+/**
+ * "Create sub-team" (rule 76): its name and a description if they like. Null without a name or
+ * with one longer than a name may be (`NAME_MAX`); `why` says why not.
+ */
+export function readSubTeam(form: FormData, why: string[] = []): NewSubTeam | null {
+  const name = oneLine(form.get('name'))
+  const description = markdown(form.get('description'))
+  const refused = refuse(why, [!name && 'The name is empty.', nameTooLong(name) && NAME_TOO_LONG])
+  return refused ? null : { name, description }
 }

@@ -212,9 +212,11 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   const adds = members !== null && (await addsTo(person, group.id))
   // Admins make a member the lead of what has one, and of a local circle, which that
   // makes a local group (rules 11, 48; since 2026-11-29); of a project that kept its lead when
-  // it came to be joined with one click too (the quests of 2026-11-30).
+  // it came to be joined with one click too (the quests of 2026-11-30); and whoever leads a
+  // team that of its sub-teams (rule 76).
   const circle = group.kind === 'local_community'
-  const leads = person.isAdmin && (hasLead(group) || circle || group.leadId !== null)
+  const namesLead = person.isAdmin || group.parent?.leadId === person.id
+  const leads = namesLead && (hasLead(group) || circle || group.leadId !== null)
 
   return (
     <HubFrame person={person}>

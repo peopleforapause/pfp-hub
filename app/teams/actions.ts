@@ -6,7 +6,7 @@ import { after } from 'next/server'
 import { addGroup } from '@/data/manage'
 import type { Person } from '@/data/people'
 import { applyForRole, claimRole, giveRoleBack, withdrawFromRole } from '@/data/roles'
-import { createCommunity, getRole, getTeam, requestLocalGroup } from '@/data/teams'
+import { createCommunity, createSubTeam, getRole, getTeam, requestLocalGroup } from '@/data/teams'
 import { notifyRoleReviewers } from '@/lib/applications'
 import { forgetGroupInvite } from '@/lib/group-invite'
 import { tellAdminsOfNewGroup, tellAdminsOfRequest } from '@/lib/hub'
@@ -14,7 +14,7 @@ import { NO_LONGER, sendBack } from '@/lib/kept'
 import { groupPath, helloPath, pageAfterSignIn, rolePath } from '@/lib/links'
 import { addedBy, readContent, readNewSettings } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
-import { readCommunity, readLocalGroupRequest } from '@/lib/teams'
+import { readCommunity, readLocalGroupRequest, readSubTeam } from '@/lib/teams'
 import { lines, oneLine } from '@/lib/text'
 
 // What only a team has (the project ",create hub v2", Spec 14.8, 15, 18, 19; P 18, 19): an
@@ -147,4 +147,20 @@ export async function createTeam(formData: FormData): Promise<void> {
   if (!group) return sendBack(person, formData, [NO_LONGER])
   revalidatePath('/', 'layout')
   redirect(groupPath(group))
+}
+
+/**
+ * "Create sub-team" (rule 76), of the form on a national team's or a local group's page for its
+ * lead and admins: the sub-team exists, led by whoever made it, a member of it and of its parent,
+ * and its page opens. Nobody is emailed: its people join it from there.
+ */
+export async function createSubTeamOf(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const why: string[] = []
+  const read = readSubTeam(formData, why)
+  if (!read) return sendBack(person, formData, why)
+  const made = await createSubTeam(person, oneLine(formData.get('parent')), read)
+  if (!made) return sendBack(person, formData, [NO_LONGER])
+  revalidatePath('/', 'layout')
+  redirect(groupPath(made))
 }

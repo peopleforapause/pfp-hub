@@ -239,6 +239,14 @@ export function teamProjectPath(team: { slug: string }): string {
 }
 
 /**
+ * "Create sub-team", beside "Create team project" for whoever leads a national team or a local
+ * group and admins (data/rules.ts, rule 76; since 2026-12-18).
+ */
+export function subTeamPath(team: { slug: string }): string {
+  return `/teams/${encodeURIComponent(team.slug)}/new-sub-team`
+}
+
+/**
  * A team's invite link (data/rules.ts, rule 52; since 2026-11-29), which no page shows: no
  * direct link (`directLinkPath`), it lets nobody into the hub (app/teams/[slug]/invite).
  */

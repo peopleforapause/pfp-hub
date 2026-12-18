@@ -5,6 +5,7 @@ import { EMOJI } from '@/lib/emoji'
 import { env } from '@/lib/env'
 import { filesLine } from '@/lib/files'
 import { emailName, EVERYONE, firstNameOf, shortened } from '@/lib/format'
+import { teamName } from '@/lib/teams'
 import { isProject, isTeam, PROJECTS, TEAMS } from '@/lib/kinds'
 import { channelPath, dmPath, threadPath } from '@/lib/links'
 import { personTopic, signal } from '@/lib/live'
@@ -100,6 +101,12 @@ import {
 // edited and deleted by nobody on a page. A DM of theirs stays for its other person, who reads
 // it there and writes no more (rule 57); it goes once both of its people deleted their accounts
 // (the migration `deleted_accounts_keep_messages`).
+
+/**
+ * A channel's group as Messages and its emails name it: a sub-team with its parent (rule 76;
+ * `teamName`).
+ */
+const NAMED = { name: true, parent: { select: { name: true } } } satisfies Prisma.GroupSelect
 
 /** M 4: what has a channel: a team or a project that people are members of. */
 const WITH_CHANNEL = {
@@ -929,7 +936,7 @@ async function followedOf(person: Person, roots?: string[]) {
       author: { select: { name: true } },
       person: { select: { id: true, name: true } },
       task: { select: { title: true } },
-      conversation: { select: { groupId: true, group: { select: { name: true } } } },
+      conversation: { select: { groupId: true, group: { select: NAMED } } },
       replies: {
         orderBy: NEWEST_FIRST,
         select: {
@@ -1146,7 +1153,7 @@ async function threadsOf(person: Person, named: Names): Promise<ThreadCard[]> {
       return {
         id: thread.id,
         groupId,
-        channel: thread.conversation.group?.name ?? '',
+        channel: thread.conversation.group ? teamName(thread.conversation.group) : '',
         title:
           thread.task?.title ??
           lineOf(previewOf(person, named, { ...thread, text: '', ...said.get(thread.id) })),
@@ -1350,7 +1357,7 @@ export async function listConversations(person: Person): Promise<ConversationLis
   const threads = await threadsOf(person, named)
   const groups = await prisma.group.findMany({
     where: listed(person),
-    select: { id: true, kind: true, name: true },
+    select: { id: true, kind: true, ...NAMED },
   })
   const ids = groups.map(({ id }) => id)
   const standings = await standingsOf(
@@ -1358,12 +1365,12 @@ export async function listConversations(person: Person): Promise<ConversationLis
     Prisma.sql`c.group_id = ANY(${ids}::text[]) OR c.first_id = ${person.id} OR c.second_id = ${person.id}`,
   )
   const ofGroup = new Map(standings.map((standing) => [standing.groupId, standing]))
-  const channels = groups.map(({ id, kind, name }): Row => {
+  const channels = groups.map(({ id, kind, ...group }): Row => {
     const standing = ofGroup.get(id)
     return {
       id,
       kind: isTeam(kind) ? 'team' : 'project',
-      name,
+      name: teamName(group),
       last: lastOf(person, named, standing),
       unread: standing?.unread ?? 0,
     }
@@ -1407,7 +1414,7 @@ export async function getChannel(
     select: {
       id: true,
       kind: true,
-      name: true,
+      ...NAMED,
       slug: true,
       ended: true,
       conversation: { select: { id: true } },
@@ -1429,7 +1436,7 @@ export async function getChannel(
   ])
   return {
     id: group.id,
-    name: group.name,
+    name: teamName(group),
     team: isTeam(group.kind),
     kind: group.kind,
     slug: group.slug,
@@ -3156,7 +3163,7 @@ export async function getEmailSettings(person: Person, ids: string[]): Promise<E
       id: true,
       firstId: true,
       secondId: true,
-      group: { select: { kind: true, name: true } },
+      group: { select: { kind: true, ...NAMED } },
     },
   })
   const others = await prisma.user.findMany({
@@ -3187,7 +3194,9 @@ export async function getEmailSettings(person: Person, ids: string[]): Promise<E
             ? ('team' as const)
             : ('project' as const)
           : ('dm' as const),
-        name: group?.name ?? names.get(firstId === person.id ? secondId! : firstId!) ?? '',
+        name: group
+          ? teamName(group)
+          : (names.get(firstId === person.id ? secondId! : firstId!) ?? ''),
         email: settings(id, !group),
       },
     ]
@@ -3778,7 +3787,7 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
         groupId: true,
         firstId: true,
         secondId: true,
-        group: { select: { name: true } },
+        group: { select: NAMED },
       },
     }),
   ])
@@ -3799,7 +3808,7 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
     const c = held.find((each) => each.id === id)
     const other = c && otherOf(c)
     if (!c || (!c.groupId && !other)) continue
-    const name = c.group ? emailName(c.group.name) : (names.get(other!) ?? '')
+    const name = c.group ? emailName(teamName(c.group)) : (names.get(other!) ?? '')
     conversations.set(id, {
       id,
       name,

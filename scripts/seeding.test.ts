@@ -231,8 +231,27 @@ describe('the seed', () => {
       'local_group',
       'national_team',
       'project',
+      'sub_team',
       'vacancy',
     ])
+    // A sub-team of the Comms team, led by Caleb, with a project of its own and an application
+    // that waits; its members are in Comms too (rule 76).
+    const subTeam = await prisma.group.findUniqueOrThrow({
+      where: { slug: 'social-media' },
+      include: { parent: true, projects: true, memberships: true, lead: true },
+    })
+    expect(subTeam).toMatchObject({ kind: 'sub_team', byApplication: true, discordRoleId: null })
+    expect(subTeam.parent?.slug).toBe('comms')
+    expect(subTeam.lead?.email).toBe(emailOf('caleb'))
+    expect(subTeam.projects.map(({ slug }) => slug)).toEqual(['weekly-posts'])
+    expect(subTeam.memberships.filter(({ status }) => status === 'pending')).toHaveLength(1)
+    for (const { userId, status } of subTeam.memberships.filter((one) => one.status === 'member')) {
+      expect(
+        await prisma.membership.count({
+          where: { userId, groupId: subTeam.parentId!, status },
+        }),
+      ).toBe(1)
+    }
     expect(await prisma.group.count({ where: { enrolls: 'everyone' } })).toBe(1)
     expect(await prisma.membership.count({ where: { group: { enrolls: { not: null } } } })).toBe(0)
     expect(await prisma.group.count({ where: { template: true } })).toBe(4)

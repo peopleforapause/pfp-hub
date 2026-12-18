@@ -24,7 +24,7 @@ import { eventOf, shownEvents, type GroupEvent } from './events'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { namesFor } from './profiles'
-import { canManage, editedBy, isAdmin, MANAGED, managedBy, OWN_CONTENT } from './rules'
+import { canManage, editedBy, inHub, isAdmin, MANAGED, managedBy, OWN_CONTENT } from './rules'
 
 // What Manage reads and writes (the project ",create hub v2", Spec 14.1): rule 10 for whoever
 // manages a group (its content), 45 and 46 for a project's tasks and their reports, 53 for a
@@ -63,6 +63,8 @@ const managedFields = {
   teamId: true,
   // Who manages it (`MANAGED`), and the name "Share with" shows of a team's project.
   team: { select: { leadId: true, name: true } },
+  // Of a sub-team, who manages it too (`MANAGED`), and its name, which its emails add (rule 76).
+  parent: { select: { leadId: true, name: true } },
   // Whether it waits to be listed (rule 34): "Share with" shows it, and "Joining" how its
   // creator asked that it be joined.
   requests: {
@@ -174,8 +176,9 @@ const hasPeople = ({ members, applications, tasks }: InIt) => members + applicat
 
 /**
  * What goes with a group that is removed (`removeGroup`), counted: its members, the
- * applications that wait, a project's tasks, a team's roles (rule 53); and a team's projects by
- * name, ended and hidden ones too, which go with all of theirs.
+ * applications that wait, a project's tasks, a team's roles (rule 53); and a team's projects and
+ * sub-teams by name (rule 76), with its sub-teams' projects, ended and hidden ones too, which go
+ * with all of theirs.
  */
 export type Removal = {
   members: number
@@ -183,6 +186,7 @@ export type Removal = {
   tasks: number
   roles: number
   projects: string[]
+  subTeams: string[]
 }
 
 /**
@@ -262,9 +266,14 @@ async function removalOf(
   tasks: number,
   roles: number,
 ): Promise<Removal> {
-  const [projects, forRoles] = await Promise.all([
+  const [projects, subTeams, forRoles] = await Promise.all([
     prisma.group.findMany({
-      where: { teamId: groupId },
+      where: { OR: [{ teamId: groupId }, { team: { parentId: groupId } }] },
+      orderBy: { name: 'asc' },
+      select: { name: true },
+    }),
+    prisma.group.findMany({
+      where: { parentId: groupId },
       orderBy: { name: 'asc' },
       select: { name: true },
     }),
@@ -273,6 +282,7 @@ async function removalOf(
   return {
     ...{ members, applications: applications + forRoles, tasks, roles },
     projects: projects.map(({ name }) => name),
+    subTeams: subTeams.map(({ name }) => name),
   }
 }
 
@@ -723,6 +733,7 @@ const UNNAMED: Record<GroupKind, string> = {
   local_group: 'local-group',
   national_team: 'national-team',
   vacancy: 'vacancy',
+  sub_team: 'sub-team',
 }
 
 /**
@@ -1103,16 +1114,22 @@ export function makeLocalGroup(
  * 2026-11-30), its lead from then on, the one before staying a member; of a local community,
  * which has none, its lead, which makes it a local group (`makeLocalGroup`). A trial team member is a team
  * member with that, and whoever is outside the hub is invited (`admit`; rules 24, 41). Not in a
- * template, which nobody is in (rule 30). True; false, changing nothing, for anybody but an
- * admin, for whoever is no member of it or leads it already, and for anything else. The action
- * then brings their Discord roles up to date, which an invitation may change.
+ * template, which nobody is in (rule 30). Of a sub-team also whoever leads its parent (rule 76).
+ * True; false, changing nothing, for anybody else, for whoever is no member of it or leads it
+ * already, and for anything else. The action then brings their Discord roles up to date, which an
+ * invitation may change.
  */
 export async function setLead(person: Person, groupId: string, userId: string): Promise<boolean> {
-  if (!isAdmin(person)) return false
+  if (!inHub(person)) return false
+  // Admins; of a sub-team also whoever leads its parent (rule 76).
+  const names = isAdmin(person)
+    ? {}
+    : ({ kind: 'sub_team', parent: { leadId: person.id } } as const)
   const made = await prisma.$transaction(async (tx) => {
     const group = await tx.group.findFirst({
       where: {
         id: groupId,
+        ...names,
         template: false,
         OR: [{ leadId: null }, { leadId: { not: userId } }],
         memberships: { some: { userId, status: 'member' } },

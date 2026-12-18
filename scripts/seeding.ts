@@ -101,6 +101,11 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
     'a member: in the Asheville local circle, through Talk to friends, waits on T-shirts and stickers',
   ],
   [
+    'sub-team-lead',
+    'caleb',
+    'leads Social media, a sub-team of the Comms team that Diane, its lead, is in too, where Hannah’s application waits; Press officer and Video editor of Comms',
+  ],
+  [
     'team-lead',
     'alicia',
     'leads the Community engagement team: two applications wait, Nadia is a trial team member, and it has no roles yet',
@@ -408,8 +413,14 @@ export async function seed(): Promise<void> {
 
   const teams: Record<string, string> = {}
   for (const team of TEAMS) {
-    // A local group and a local circle are joined with one click (since 2026-11-28).
-    const byApplication = team.kind === 'national_team'
+    // A local group and a local circle are joined with one click (since 2026-11-28), and a
+    // sub-team as its parent is (rule 76).
+    const parent = TEAMS.find((one) => one.slug === team.parent)
+    const byApplication = (parent ?? team).kind === 'national_team'
+    // A national team and a local group carry a Discord role and channel, as each from before
+    // 2026-12-01 does (a local group from before 2026-11-24); a local circle and a sub-team have
+    // none, as nothing made since (lib/kinds.ts).
+    const discord = team.kind !== 'local_community' && team.kind !== 'sub_team'
     const reviewer = team.lead ? people[team.lead] : admin
     const { id } = await prisma.group.create({
       data: {
@@ -425,11 +436,9 @@ export async function seed(): Promise<void> {
         leadId: team.lead && people[team.lead],
         events: { create: (team.events ?? []).map(eventRow) },
         photo: photoRow(team.photo),
-        // A national team and a local group carry a Discord role and channel, as each from
-        // before 2026-12-01 does (a local group from before 2026-11-24); a local circle has none,
-        // as nothing made since (lib/kinds.ts).
-        discordChannelId: team.kind === 'local_community' ? null : discordId(1),
-        discordRoleId: team.kind === 'local_community' ? null : discordId(3),
+        parentId: team.parent && teams[team.parent],
+        discordChannelId: discord ? discordId(1) : null,
+        discordRoleId: discord ? discordId(3) : null,
         memberships: {
           create: [
             ...team.members.map((key) => ({

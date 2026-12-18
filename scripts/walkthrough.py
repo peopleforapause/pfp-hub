@@ -148,6 +148,8 @@ PAGES = {
         "/teams/comms/roles/comms-designer",
         "/teams/comms/apply",
         "/teams/comms/apply?role=comms-designer",
+        "/teams/social-media",
+        "/teams/social-media/apply",
         "/teams/madison",
         "/teams/lead",
         "/announcements/3",
@@ -212,6 +214,7 @@ PAGES = {
         "/teams/comms/roles/comms-newsletter-editor",
         "/teams/comms/roles/comms-designer",
         "/teams/comms/roles/comms-social-media-manager",
+        "/teams/social-media",
         "/teams/community-engagement",
         "/announcements/2",
         "/announcements/3",
@@ -236,6 +239,13 @@ PAGES = {
         "/teams/greenville",
     ],
     "direct-link": ["/apply", "/me", "/teams", "/teams/greenville"],
+    "sub-team-lead": [
+        "/messages",
+        "/teams",
+        "/teams/comms",
+        "/teams/social-media",
+        "/manage/social-media",
+    ],
     "team-lead": [
         "/teams",
         "/teams/community-engagement",
@@ -288,6 +298,9 @@ PAGES = {
         "/templates/template-local-organizing",
         "/manage/getting-started-boise",
         "/manage/boise",
+        "/teams/comms",
+        "/teams/comms/new-sub-team",
+        "/manage/social-media",
         "/manage/comms",
         "/manage/comms/role",
         "/manage/comms/role?id=comms-newsletter-editor",
@@ -1770,6 +1783,63 @@ def teams_checks(w, state, path):
         # A team's card says the day of its next event (rule 71): Greenville's alone has one.
         expect(w.page.locator("article").get_by_test_id("next-event")).to_have_count(1)
         expect(w.tid("card-greenville").get_by_test_id("next-event")).to_have_text(re.compile("^Next event: "))
+    # Rule 76: Social media, a sub-team of the Comms team, which Caleb leads and Diane, Comms' lead, is in; Laura is in
+    # Comms and not in it, Carmen in neither.
+    if path == "/teams" and state == "accepted":
+        # Not among the teams to join: the card of its parent names it.
+        expect(w.tid("card-social-media")).to_have_count(0)
+        expect(w.tid("national").get_by_test_id("card-comms")).to_contain_text("Social media")
+    if path == "/teams" and state == "sub-team-lead":
+        # Among his own teams, right after its parent, named with it.
+        yours = w.tid("yours").locator("article")
+        expect(yours.locator("h3")).to_have_text(["Comms team", "Comms team › Social media"])
+        expect(w.tid("card-social-media").get_by_test_id("stamp")).to_have_text("Sub-team")
+        expect(w.tid("card-social-media")).to_contain_text("Lead")
+        expect(w.tid("card-social-media").get_by_test_id("waiting")).to_have_text("1 to review")
+    if path == "/teams/comms" and state in ("accepted", "active", "sub-team-lead", "admin"):
+        # Its sub-teams above its projects, each a team's card without its kind, by its own name.
+        sub_teams = w.tid("sub-teams")
+        expect(sub_teams.locator("h2")).to_have_text("Sub-teams")
+        expect(sub_teams.locator("article h3")).to_have_text(["Social media"])
+        expect(sub_teams.get_by_test_id("stamp")).to_have_count(0)
+        expect(sub_teams).to_contain_text("Led by Caleb P.")
+        order = w.page.locator("main section").evaluate_all("parts => parts.map((part) => part.dataset.testid)")
+        assert order.index("sub-teams") == order.index("projects") - 1, order
+        # Its lead and admins add one, beside "Create team project".
+        if state == "admin":
+            expect(w.tid("create-sub-team")).to_have_attribute("href", "/teams/comms/new-sub-team")
+            expect(w.tid("create-sub-team")).to_have_text("Create sub-team")
+        else:
+            expect(w.tid("create-sub-team")).to_have_count(0)
+        if state == "sub-team-lead":
+            # He leads one of its sub-teams: he hands it over before he leaves Comms.
+            expect(sub_teams.get_by_test_id("card-social-media")).to_contain_text("Lead")
+            w.tid("leave").locator("summary").click()
+            expect(w.tid("leave-lead")).to_contain_text("You lead Social media.")
+    if path == "/teams/social-media":
+        # Part of the Comms team where another team says its kind, which its link back leads to too.
+        expect(w.tid("parent")).to_have_text("Comms team")
+        expect(w.tid("parent")).to_have_attribute("href", "/teams/comms")
+        expect(w.tid("back")).to_have_attribute("href", "/teams/comms")
+        expect(w.tid("back")).to_have_text(re.compile("Comms team"))
+        expect(w.tid("sub-teams")).to_have_count(0)
+        expect(w.tid("create-sub-team")).to_have_count(0)
+        expect(w.tid("projects").locator("h3")).to_have_text(["Weekly posts"])
+        if state == "accepted":
+            # Whoever is not in Comms applies here, once, as to Comms.
+            expect(w.tid("apply")).to_have_attribute("href", "/teams/social-media/apply")
+            expect(w.tid("join")).to_have_count(0)
+        if state == "active":
+            # A member of Comms joins with one click.
+            expect(w.tid("join")).to_be_visible()
+            expect(w.tid("apply")).to_have_count(0)
+        if state == "sub-team-lead":
+            expect(w.tid("page-head")).to_contain_text("Lead")
+            expect(w.tid("manage").get_by_test_id("waiting")).to_have_text("1")
+    if state == "admin" and path == "/teams/comms/new-sub-team":
+        expect(w.tid("page-head")).to_have_text("Create sub-team")
+        expect(w.tid("back")).to_have_attribute("href", "/teams/comms")
+        expect(w.page.locator("input[name=parent]")).to_have_value("comms")
     if state == "accepted" and path == "/teams/new":
         # Spec 14.8, P 18: the town is the person's own, behind it the rest of the name that follows from it:
         # "Albuquerque for a Pause" (since 2026-11-28; P has "People for a Pause Albuquerque").
@@ -1782,15 +1852,15 @@ def teams_checks(w, state, path):
         # P 19: whoever is not in it reads what it does and who is in it, and has the way in; nothing of its members'.
         expect(w.tid("apply")).to_have_attribute("href", "/teams/comms/apply")
         expect(w.tid("about")).to_contain_text("Who should apply")
-        expect(w.tid("projects").locator("article")).to_have_count(4)
+        expect(w.tid("projects").locator("article")).to_have_count(3)
         # Rule 53: the open roles stand below the projects and above the members, each a card that opens its page: those
         # nobody holds, and one shown as open while held, with who holds it; each member's roles follow their name and
         # what they are there, by name, each a link to its page.
         members = w.tid("members").locator("li")
         expect(members).to_have_text(
             [
-                re.compile("Diane K. · lead · Newsletter editor$"),
-                re.compile("Caleb P. · Press officer, Video editor$"),
+                re.compile("Diane K. · lead · Social media · Newsletter editor$"),
+                re.compile("Caleb P. · Social media · Press officer, Video editor$"),
                 re.compile("Laura W. · trial team member · Newsletter editor$"),
             ]
         )
@@ -2045,10 +2115,19 @@ def teams_checks(w, state, path):
 
 def manage_checks(w, state, path):
     """Manage and the admins' screens (Spec 14.1, 15, 18, 19), as the seed's lead, creator and admin meet them."""
+    if path == "/manage/social-media":
+        # Rule 76: a sub-team's Manage, as any team's: Hannah's application waits, for its lead, for Comms' lead and for
+        # admins; its lead is named by Comms' lead and admins, not by its own lead.
+        expect(w.tid("applications")).to_contain_text("Hannah")
+        if state == "sub-team-lead":
+            expect(w.tid("make-lead")).to_have_count(0)
+            expect(w.tid("admin")).to_have_count(0)
+        if state == "admin":
+            expect(w.tid("manage-member").filter(has_text="Diane").get_by_test_id("make-lead")).to_have_count(1)
     if state == "admin" and path == "/":
-        # Spec 19: the count of all that waits: nine applications, one of them for a team's role (rule 73), and one
-        # request of each of the four kinds.
-        expect(w.tid("applications-link").get_by_test_id("waiting")).to_have_text("13")
+        # Spec 19: the count of all that waits: ten applications, one of them for a team's role (rule 73) and one to a
+        # sub-team (rule 76), and one request of each of the four kinds.
+        expect(w.tid("applications-link").get_by_test_id("waiting")).to_have_text("14")
         # Rule 18: the count of the feedback that is open.
         expect(w.tid("feedback-link").get_by_test_id("waiting")).to_have_text("5")
         # Since 2026-12-04: every announcement, and "Advanced" (until then "Add to the hub").
@@ -2092,7 +2171,7 @@ def manage_checks(w, state, path):
         # No local group among what waits: anyone joins one with one click (since 2026-11-28).
         expect(w.tid("waiting-in").filter(has_text="for a Pause")).to_have_count(0)
         # The applications to lead a local group stand in their own part, the other vacancy's with the rest.
-        expect(w.tid("waiting-in")).to_have_count(4)
+        expect(w.tid("waiting-in")).to_have_count(5)
         expect(w.tid("group-applications")).not_to_contain_text("Lead a local group")
         # The vault's item "make the hub's acceptance email a personal welcome from the admin who accepted", Spec 2, 9
         # and 10: an application to the hub's Accept opens the page of the welcome it sends, its Reject is one click,
@@ -2329,8 +2408,8 @@ def manage_checks(w, state, path):
         # Its roles among it (rule 53).
         w.tid("remove").locator("summary").click()
         expect(w.tid("remove-what")).to_have_text(
-            "Comms team, with 3 members, 2 applications, 5 roles, and 4 projects: “Blog posts”, “Media outreach”,"
-            " “Newsletter”, “Social media”. It can’t be undone."
+            "Comms team, with 3 members, 2 applications, 5 roles, 4 projects, and 1 sub-team: “Blog posts”,"
+            " “Media outreach”, “Newsletter”, “Weekly posts”, “Social media”. It can’t be undone."
         )
         # Manage in the order of its page (since 2026-12-11, Simon): what everyone reads, its events, what members get,
         # its roles, its members. Rule 53: its roles by name, each with who holds it, and "Open" where it shows as an
