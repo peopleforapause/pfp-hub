@@ -1802,7 +1802,7 @@ def teams_checks(w, state, path):
         expect(sub_teams.locator("h2")).to_have_text("Sub-teams")
         expect(sub_teams.locator("article h3")).to_have_text(["Social media"])
         expect(sub_teams.get_by_test_id("stamp")).to_have_count(0)
-        expect(sub_teams).to_contain_text("Led by Caleb P.")
+        expect(sub_teams).to_contain_text("Led by Caleb")
         order = w.page.locator("main section").evaluate_all("parts => parts.map((part) => part.dataset.testid)")
         assert order.index("sub-teams") == order.index("projects") - 1, order
         # Its lead and admins add one, beside "Create team project".
@@ -1878,7 +1878,7 @@ def teams_checks(w, state, path):
         expect(view).to_have_text(["View & apply"] * 3)
         expect(view.first).to_have_attribute("href", "/teams/comms/roles/comms-designer")
         expect(view.first).to_have_accessible_name("View & apply: Designer")
-        expect(w.page.locator("h2")).to_have_text(["Projects", "Open roles", "Members"])
+        expect(w.page.locator("h2")).to_have_text(["Sub-teams", "Projects", "Open roles", "Members"])
         for members_only in ("resources", "create-project", "leave", "manage"):
             expect(w.tid(members_only)).to_have_count(0)
     if state == "accepted" and path == "/teams/comms/roles/comms-press-officer":
@@ -5574,6 +5574,7 @@ def teams(browser, width, options, shots, errors, emails):
     new.tid("withdraw").locator("summary").click()
     new.tid("withdraw-confirm").click()
     new.tid("open-roles").get_by_role("link", name="View & apply: Designer").click()
+    expect(new.page).to_have_url(URL + "/teams/comms/roles/comms-designer")
     new.tid("apply").click()
     expect(new.page).to_have_url(URL + "/teams/comms/apply?role=comms-designer")
     new.tid("application-text").fill("I lay out our parish bulletin.")

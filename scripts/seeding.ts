@@ -446,8 +446,9 @@ export async function seed(): Promise<void> {
               status: 'member' as const,
               memberSince: memberSince(key),
               trial: team.trial?.includes(key) ?? false,
-              // A local group is joined with one click; a lead is a member without a decision.
-              ...(byApplication && key !== team.lead ? decided(reviewer) : {}),
+              // A local group is joined with one click, and a sub-team from its parent (rule 76); a
+              // lead is a member without a decision.
+              ...(byApplication && key !== team.lead && !parent ? decided(reviewer) : {}),
             })),
             ...(team.applied ?? []).map(([key, applicationText]) => ({
               userId: people[key],
