@@ -553,7 +553,7 @@ describe('rule 3: a member reads what their group keeps for members', () => {
 
   it('shows a member who else is a member, and no applicants', async () => {
     expect(await listMembers(member, stream.id)).toEqual([
-      { id: member.id, name: 'Member', trial: false, manager: false },
+      { id: member.id, name: 'Member', trial: false, manager: false, leadsSubTeam: false },
     ])
   })
 
@@ -1767,8 +1767,10 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       tasks: 2,
       roles: 0,
       projects: [],
+      subTeams: [],
     })
-    // A team's projects go with it, by name, ended and hidden ones too, and its roles (rule 53).
+    // A team's projects go with it, by name, ended and hidden ones too, and its roles (rule 53),
+    // and its sub-teams by name, with their projects (rule 76).
     await createGroup({ kind: 'project', name: 'Flyering', teamId: localGroup.id, hidden: true })
     await createGroup({
       kind: 'project',
@@ -1777,12 +1779,20 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       ended: 'done',
     })
     await prisma.role.create({ data: { groupId: localGroup.id, name: 'Host' } })
+    const outreach = await createGroup({
+      kind: 'sub_team',
+      byApplication: false,
+      name: 'Outreach',
+      parentId: localGroup.id,
+    })
+    await createGroup({ kind: 'project', name: 'Tabling', teamId: outreach.id })
     expect((await getManaged(admin, { slug: 'iowa-city' }))?.removal).toEqual({
       members: 1,
       applications: 0,
       tasks: 0,
       roles: 1,
-      projects: ['Door knocking', 'Flyering'],
+      projects: ['Door knocking', 'Flyering', 'Tabling'],
+      subTeams: ['Outreach'],
     })
     // Its own lead manages it, and is told nothing: only admins remove.
     expect(await getManaged(otherLead, { slug: 'iowa-city' })).toMatchObject({ removal: null })

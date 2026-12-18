@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto'
 import type { GroupKind, Prisma } from '@/generated/prisma/client'
 import { dayOfDate, hubToday } from '@/lib/days'
 import { isProject, PROJECTS, TEAMS } from '@/lib/kinds'
+import { teamName } from '@/lib/teams'
+import { TEAM_NAMED } from './groups'
 import { enterHub, turnedAway } from './hub'
 import type { Person } from './people'
 import { prisma } from './prisma'
@@ -173,11 +175,13 @@ export async function isTurnedAway(person: Person): Promise<boolean> {
 /** Rule 25: the pages a link may lead on to, by name, for the admins' form. Null for anybody else. */
 export async function listLinkPages(person: Person) {
   if (!isAdmin(person)) return null
-  return prisma.group.findMany({
+  const pages = await prisma.group.findMany({
     where: LINK_PAGE,
     orderBy: { name: 'asc' },
-    select: { id: true, kind: true, name: true, slug: true },
+    select: { id: true, kind: true, slug: true, ...TEAM_NAMED },
   })
+  // A sub-team's with its parent's (rule 76).
+  return pages.map(({ parent, ...page }) => ({ ...page, name: teamName({ ...page, parent }) }))
 }
 
 export type NewLink = {

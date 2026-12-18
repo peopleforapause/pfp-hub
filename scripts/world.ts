@@ -490,7 +490,9 @@ const roleText = (about: string, reportsTo: string, objectives: string, resource
 export type Team = {
   slug: string
   name: string
-  kind: Extract<GroupKind, 'local_community' | 'local_group' | 'national_team'>
+  kind: Extract<GroupKind, 'local_community' | 'local_group' | 'national_team' | 'sub_team'>
+  /** Of a sub-team, its parent's address, which stands before it here (rule 76). */
+  parent?: string
   /** Its description: the first paragraph is the line on its card. */
   description: string
   /** A local team's town, and the ZIP code its miles are counted from. */
@@ -676,6 +678,22 @@ export const TEAMS: readonly Team[] = [
         ],
       },
     ],
+  },
+  // A sub-team of the Comms team (rule 76; since 2026-12-18): its lead Caleb, Diane, who leads
+  // Comms, and one application, from Hannah, who is in neither; Laura is in Comms and not in it.
+  {
+    slug: 'social-media',
+    name: 'Social media',
+    kind: 'sub_team',
+    parent: 'comms',
+    description:
+      'We run our accounts: a post most days, short clips from talks and protests, and answers to everyone who writes to us.\n\n### Who should join\n\nPeople who like posting and can check the accounts on a few evenings a week. Caleb shows you how we write a post.',
+    lead: 'caleb',
+    members: ['caleb', 'diane'],
+    applied: [
+      ['hannah', 'I post for my church’s accounts every week and could take two evenings.'],
+    ],
+    events: [{ title: 'Posting plan for the New York rally', inDays: 3, time: '7 pm ET' }],
   },
   {
     slug: 'community-engagement',
@@ -930,14 +948,14 @@ export const PROJECTS: readonly Project[] = [
     members: ['laura', 'darnell', 'rob', 'greg', 'isaac'],
     done: { laura: [0, 1], darnell: [0, 1, 2, 3], rob: [0, 1, 2], greg: [0] },
   },
-  // The Comms team's areas are its projects.
+  // The Comms team's areas are its projects, and Social media is a sub-team of it, with its own.
   {
-    slug: 'social-media',
-    name: 'Social media',
+    slug: 'weekly-posts',
+    name: 'Weekly posts',
     description: 'Posts for our accounts, every week.',
     time: '2–3 hours a week',
-    team: 'comms',
-    creator: 'diane',
+    team: 'social-media',
+    creator: 'caleb',
     tasks: [
       {
         title: 'Answer the comments on Monday’s post',

@@ -3,6 +3,7 @@ import { join, joinAsAdmin } from '@/app/projects/actions'
 import type { RoleWay, TeamCard as Team } from '@/data/teams'
 import { membersLabel, milesLabel } from '@/lib/format'
 import { isLocal, TEAM_KINDS, TEAM_ACCESS, type TeamAccess } from '@/lib/kinds'
+import { teamName } from '@/lib/teams'
 import { applyPath, groupPath, rolePath } from '@/lib/links'
 import { lineOf } from '@/lib/markdown'
 import { NextEvent } from './group-cards'
@@ -122,18 +123,27 @@ export function NearbyTeam({ team, main }: { team: Team; main: boolean }) {
 
 /**
  * A team's card (P 18): its name, its kind as a stamp (`toneOf`), a local one's town and
- * miles, a national team's description, its next event (rule 71; since 2026-12-10), how many
- * are in it and who leads it. `standing` adds
+ * miles, a national team's description, its sub-teams by name (rule 76; since 2026-12-18), its
+ * next event (rule 71; since 2026-12-10), how many are in it and who leads it. `standing` adds
  * what the person is there. Whoever manages it sees that it is hidden, and how many
- * applications wait.
+ * applications wait. A sub-team's names its parent too (`teamName`), but `inParent`, on its
+ * parent's page, where it needs no stamp of its kind either, below the heading "Sub-teams".
  */
-export function TeamCard({ team, standing = false }: { team: Team; standing?: boolean }) {
+export function TeamCard({
+  team,
+  standing = false,
+  inParent = false,
+}: {
+  team: Team
+  standing?: boolean
+  inParent?: boolean
+}) {
   const local = isLocal(team.kind)
   return (
     <Card
       href={groupPath(team)}
-      title={team.name}
-      kind={TEAM_KINDS[team.kind]}
+      title={inParent ? team.name : teamName(team)}
+      kind={inParent ? undefined : TEAM_KINDS[team.kind]}
       tone={toneOf(team.kind)}
       badge={
         <span className="flex flex-wrap gap-2">
@@ -151,6 +161,7 @@ export function TeamCard({ team, standing = false }: { team: Team; standing?: bo
           parts={[team.place || null, team.miles === null ? null : milesLabel(team.miles)]}
         />
       )}
+      <CardMeta icon="network" parts={team.subTeams} />
       <CardMeta
         icon="users"
         parts={[membersLabel(team.size), team.lead && `Led by ${team.lead.name}`]}

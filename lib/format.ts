@@ -281,22 +281,29 @@ export function membersLabel(count: number): string {
 
 const AND = new Intl.ListFormat('en-US')
 
+/** Names as a sentence lists them: "Social media", "Social media and Editorial", "A, B, and C". */
+export function listOf(names: string[]): string {
+  return AND.format(names)
+}
+
 /**
  * The line beside an admin's Remove in Manage (rule 11): the group's name, how many of each
- * thing that goes with it it has, a team's roles among them (rule 53), a team's projects by
- * name, since they go too, and that it can't be undone: "Comms team, with 5 members, 3 roles,
- * and 2 projects: “Blog posts”, “Newsletter”. It can’t be undone."
+ * thing that goes with it it has, a team's roles among them (rule 53), a team's projects and
+ * sub-teams by name (rule 76), since they go too, and that it can't be undone: "Comms team, with
+ * 5 members, 3 roles, 2 projects, and 1 sub-team: “Blog posts”, “Newsletter”, “Social media”.
+ * It can’t be undone."
  */
 export function removalLabel(name: string, removal: Removal): string {
-  const { tasks, members, applications, roles, projects } = removal
+  const { tasks, members, applications, roles, projects, subTeams } = removal
   const counts = counted([
     [tasks, 'task'],
     [members, 'member'],
     [applications, 'application'],
     [roles, 'role'],
     [projects.length, 'project'],
+    [subTeams.length, 'sub-team'],
   ])
-  const named = projects.map((project) => `“${project}”`).join(', ')
+  const named = [...projects, ...subTeams].map((one) => `“${one}”`).join(', ')
   const lost = counts.length > 0 ? `, with ${AND.format(counts)}${named && `: ${named}`}` : ''
   return `${name}${lost}. It can’t be undone.`
 }

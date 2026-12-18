@@ -3,6 +3,15 @@ import type { Person } from './people'
 import { prisma } from './prisma'
 import { canManage, MANAGED, seesMemberContent, statusIn, visibleTo } from './rules'
 
+/**
+ * A team's name where it stands on its own (rule 76; `teamName` of lib/teams.ts): a sub-team's
+ * with its parent's.
+ */
+export const TEAM_NAMED = {
+  name: true,
+  parent: { select: { name: true } },
+} satisfies Prisma.GroupSelect
+
 // Rule 1: what anyone signed in may read of a group.
 const publicFields = {
   id: true,
@@ -188,8 +197,8 @@ export async function getGroup(person: Person, slug: string): Promise<GroupPage 
   })
   if (!group) return null
   const { instructions, resources, discordChannelId, _count, memberships, ...rest } = group
-  const { leadId, creatorId, followsId, team, managers, ...page } = rest
-  const managed = { kind: page.kind, leadId, creatorId, followsId, team, managers }
+  const { leadId, creatorId, followsId, team, parent, managers, ...page } = rest
+  const managed = { kind: page.kind, leadId, creatorId, followsId, team, parent, managers }
   const membership = statusIn(page, memberships)
   const manages = canManage(person, managed)
   return {

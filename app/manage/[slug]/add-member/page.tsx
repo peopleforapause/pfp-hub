@@ -5,6 +5,7 @@ import { HubFrame } from '@/components/hub-frame'
 import { Crumb } from '@/components/crumb'
 import { button, Empty, PageHead } from '@/components/ui'
 import { getManaged } from '@/data/manage'
+import { teamName } from '@/lib/teams'
 import { addsTo, listAddable, listMembers } from '@/data/memberships'
 import { milesLabel } from '@/lib/format'
 import { addMemberPath, managePath, profilePath } from '@/lib/links'
@@ -96,7 +97,7 @@ export default async function AddMemberPage({
           <div className="mt-5">
             <Empty testId="nobody-found">
               {group.team
-                ? `Nobody in ${group.team.name} to add by that name.`
+                ? `Nobody in ${teamName(group.team)} to add by that name.`
                 : 'Nobody to add by that name.'}
             </Empty>
           </div>

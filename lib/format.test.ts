@@ -115,7 +115,15 @@ describe('milesLabel', () => {
 })
 
 describe('removalLabel', () => {
-  const none = { members: 0, applications: 0, steps: 0, tasks: 0, roles: 0, projects: [] }
+  const none = {
+    members: 0,
+    applications: 0,
+    steps: 0,
+    tasks: 0,
+    roles: 0,
+    projects: [],
+    subTeams: [],
+  }
 
   it('names a team’s projects, which go with it, with how many of each', () => {
     expect(
@@ -154,6 +162,19 @@ describe('removalLabel', () => {
     ).toBe('Comms team, with 3 members, 5 roles, and 1 project: “Newsletter”. It can’t be undone.')
     expect(removalLabel('Comms team', { ...none, members: 3, roles: 1 })).toBe(
       'Comms team, with 3 members and 1 role. It can’t be undone.',
+    )
+  })
+
+  it('names a team’s sub-teams, which go with it, after its projects (rule 76)', () => {
+    expect(
+      removalLabel('Comms team', {
+        ...none,
+        members: 3,
+        projects: ['Newsletter'],
+        subTeams: ['Social media'],
+      }),
+    ).toBe(
+      'Comms team, with 3 members, 1 project, and 1 sub-team: “Newsletter”, “Social media”. It can’t be undone.',
     )
   })
 })

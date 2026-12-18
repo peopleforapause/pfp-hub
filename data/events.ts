@@ -1,6 +1,7 @@
 import type { GroupKind, Prisma } from '@/generated/prisma/client'
 import { dateOfDay, dayOfDate, hubToday } from '@/lib/days'
 import { PROJECTS, TEAMS } from '@/lib/kinds'
+import { teamName } from '@/lib/teams'
 import type { EventContent } from '@/lib/manage'
 import type { Person } from './people'
 import { prisma } from './prisma'
@@ -138,7 +139,7 @@ export async function newEventEmails(person: Person, eventId: string): Promise<E
     where: { id: eventId, group: { ...eventsEditedBy(person), ...SHOWN } },
     select: {
       ...EVENT,
-      group: { select: { ...PLACE, id: true, name: true } },
+      group: { select: { ...PLACE, id: true, name: true, parent: { select: { name: true } } } },
     },
   })
   if (!found) return null
@@ -155,7 +156,8 @@ export async function newEventEmails(person: Person, eventId: string): Promise<E
   })
   return {
     event: eventOf(event),
-    group: { kind: group.kind, slug: group.slug, name: group.name },
+    // A sub-team's with its parent's (rule 76).
+    group: { kind: group.kind, slug: group.slug, name: teamName(group) },
     to,
   }
 }

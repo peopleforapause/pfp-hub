@@ -1,5 +1,6 @@
 import { Prisma, type GroupKind } from '@/generated/prisma/client'
 import { TEAMS } from '@/lib/kinds'
+import { teamName } from '@/lib/teams'
 import { HOLDS, isOpenRole } from './groups'
 import { isCode } from './manage'
 import { APPLICANT } from './memberships'
@@ -127,6 +128,7 @@ export async function applyForRole(
           name: true,
           slug: true,
           lead: { select: { email: true, standing: true } },
+          parent: { select: { leadId: true, name: true } },
         },
       },
     },
@@ -140,10 +142,11 @@ export async function applyForRole(
     })
     .catch(goneToNull)
   if (!sent || sent.count === 0) return null
-  const { kind, name, slug, lead } = role.group
+  const { kind, slug, lead } = role.group
   return {
     role: role.name,
-    group: { kind, name, slug },
+    // A sub-team's with its parent's (rule 76).
+    group: { kind, name: teamName(role.group), slug },
     reviewers: lead && vetted(lead) ? [lead.email] : await listReviewerEmails(),
   }
 }
@@ -224,7 +227,13 @@ export async function decideOnRole(
       userId: true,
       groupId: true,
       role: {
-        select: { id: true, name: true, group: { select: { kind: true, name: true, slug: true } } },
+        select: {
+          id: true,
+          name: true,
+          group: {
+            select: { kind: true, name: true, slug: true, parent: { select: { name: true } } },
+          },
+        },
       },
       membership: { select: { user: { select: { email: true, name: true } } } },
     },
@@ -242,5 +251,11 @@ export async function decideOnRole(
     .catch(goneToNull)
   if (!decided) return null
   const { group, ...named } = role
-  return { accepted: accept, role: named, group, applicant: membership.user }
+  const { parent: _parent, ...place } = group
+  return {
+    accepted: accept,
+    role: named,
+    group: { ...place, name: teamName(group) },
+    applicant: membership.user,
+  }
 }

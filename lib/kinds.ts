@@ -16,6 +16,7 @@ export const TEAMS = [
   'local_community',
   'local_group',
   'national_team',
+  'sub_team',
 ] as const satisfies readonly GroupKind[]
 
 const among = (kinds: readonly GroupKind[]) => (kind: GroupKind) => kinds.includes(kind)
@@ -38,7 +39,17 @@ export const TEAM_KINDS = {
   local_community: 'Local circle',
   local_group: 'Local group',
   national_team: 'National team',
+  sub_team: 'Sub-team',
 } as const satisfies Record<TeamKind, string>
+
+/**
+ * The teams that have sub-teams (rule 76; since 2026-12-18, the vault's item "let hub teams have
+ * sub-teams, one level deep"): a national team and a local group, one level deep. A sub-team is a
+ * team of its own (`sub_team`), with the rest of what a team has, and with no place, no map pin,
+ * no starter project and no Discord role.
+ */
+export const PARENTS = ['national_team', 'local_group'] as const satisfies readonly TeamKind[]
+export const hasSubTeams = among(PARENTS)
 
 /**
  * What someone is in a team, as the pages name it (P 17.4): its lead; where one applies, a
@@ -64,6 +75,7 @@ export const LEADS = {
   local_community: 'Group lead',
   local_group: 'Group lead',
   national_team: 'Team lead',
+  sub_team: 'Team lead',
 } as const satisfies Record<TeamKind, string>
 
 /** A team of one place: it has a ZIP code, and its miles from a person are counted from it. */

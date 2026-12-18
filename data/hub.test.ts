@@ -72,6 +72,7 @@ import {
   addRole,
   addTask,
   getManaged,
+  moveProject,
   moveTask,
   removeGroup,
   removeRole,
@@ -179,6 +180,7 @@ import {
 import { createSignInToken, redeemSignInToken } from './sign-in-links'
 import {
   createCommunity,
+  createSubTeam,
   getRole,
   getTeam,
   invitedTo,
@@ -381,6 +383,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     canConnectDiscord: (person) => canConnectDiscord(person),
     linkDiscord: (person) => linkDiscord(person, '333333333333333333', 'me'),
     getManaged: (person) => getManaged(person, { id: group.id }),
+    // A project of no team, which moves nowhere: the rule asks first (76).
+    moveProject: (person) => moveProject(person, group.id, 'another-group'),
     updateContent: (person) => updateContent(person, group.id, { name: 'Mine now' }),
     // Their own project, which they created and are in (rule 63).
     setJoining: async (person) => {
@@ -458,6 +462,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     // Refused to whoever is in a local community anyway: data/teams.test.ts has it for someone
     // outside the hub who is in none.
     createCommunity: (person) => createCommunity(person, { town: 'Mine', description: '' }),
+    // A sub-team of the local group they lead (rule 76).
+    createSubTeam: (person) => createSubTeam(person, group.slug, { name: 'Mine', description: '' }),
     requestLocalGroup: (person) => requestLocalGroup(person, 'their-community', person.id, 'Mine'),
     listOwnCommunities: (person) => listOwnCommunities(person),
     // A local group they are not in (rule 52).

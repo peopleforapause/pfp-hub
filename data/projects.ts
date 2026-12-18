@@ -1,6 +1,7 @@
 import type { Ending, MembershipStatus, Prisma } from '@/generated/prisma/client'
 import { dayOfDate, hubToday } from '@/lib/days'
 import { carriesDiscord, PROJECTS, TEAMS } from '@/lib/kinds'
+import { teamName } from '@/lib/teams'
 import { nameTooLong } from '@/lib/text'
 import { CARRIES } from './discord'
 import {
@@ -73,7 +74,7 @@ const ownOpen = (person: Person) =>
 const ownProgress = (person: Person) =>
   ({ where: { userId: person.id }, select: { doneAt: true } }) satisfies Prisma.Task$progressArgs
 
-/** The team a project is of, as its card and page name it. */
+/** The team a project is of, as its card and page name it: a sub-team with its parent (rule 76). */
 type Team = { name: string; slug: string; kind: (typeof TEAMS)[number] }
 
 export type ProjectCard = Omit<
@@ -161,7 +162,16 @@ async function cardsOf(person: Person, where: Prisma.GroupWhereInput): Promise<P
     select: {
       ...cardFields,
       ...ownPart(person),
-      team: { select: { name: true, slug: true, kind: true, leadId: true } },
+      team: {
+        select: {
+          name: true,
+          slug: true,
+          kind: true,
+          leadId: true,
+          // Its name, which the card adds, and who manages the project too (rule 76).
+          parent: { select: { name: true, leadId: true } },
+        },
+      },
       tasks: {
         where: { OR: [{ everyone: true }, ownOpen(person)] },
         orderBy: taskOrder,
@@ -187,7 +197,7 @@ async function cardsOf(person: Person, where: Prisma.GroupWhereInput): Promise<P
     const leads = leadId === person.id || creatorId === person.id
     return {
       ...card,
-      team: team && { name: team.name, slug: team.slug, kind: team.kind as Team['kind'] },
+      team: team && { name: teamName(team), slug: team.slug, kind: team.kind as Team['kind'] },
       membership,
       listing: requests.length > 0,
       nextEvent: nextEventOf(events),
@@ -226,6 +236,8 @@ const pageFields = (person: Person, today: string) =>
         slug: true,
         kind: true,
         leadId: true,
+        // Its name, which the page adds, and who manages the project too (rule 76).
+        parent: { select: { name: true, leadId: true } },
         discordChannelId: true,
         ...CARRIES,
         memberships: { where: { userId: person.id, status: 'member' }, select: { id: true } },
@@ -402,11 +414,10 @@ async function pageOf(person: Person, row: PageRow, today: string): Promise<Proj
   const { memberships, requests, tasks, events, team, managers, ...rest } = row
   const { leadId, creatorId, teamId: _teamId, template, instructions, followsId, ...more } = rest
   const { forNewCircles, forNewGroups, _count, ...page } = more
-  // Rule 29: who manages it, besides admins, as its members say it; of one that follows a
-  // template, nobody (rule 67).
-  const managing = new Set(
-    followsId ? [] : [creatorId, team?.leadId, ...managers.map(({ userId }) => userId)],
-  )
+  // Rule 29: who manages it, besides admins, as its members say it, of a sub-team's also its
+  // parent's lead (76); of one that follows a template, nobody (rule 67).
+  const heads = [creatorId, team?.leadId, team?.parent?.leadId]
+  const managing = new Set(followsId ? [] : [...heads, ...managers.map(({ userId }) => userId)])
   const managesOf = (id: string): Manages =>
     id === leadId ? 'lead' : managing.has(id) ? 'manager' : null
   const { discordChannelId: _channel, discordRoleId: _role, photo, ...shownPage } = page
@@ -486,7 +497,7 @@ async function pageOf(person: Person, row: PageRow, today: string): Promise<Proj
     lead: lead && { id: lead.id, name: named(lead) },
     expectations,
     questions,
-    team: team && { name: team.name, slug: team.slug, kind: team.kind as Team['kind'] },
+    team: team && { name: teamName(team), slug: team.slug, kind: team.kind as Team['kind'] },
     membership,
     listing: requests.length > 0,
     nextEvent: runs ? dayOfDate(events.find(({ day }) => day !== null)?.day ?? null) : null,
@@ -569,7 +580,9 @@ export async function listTemplates(person: Person): Promise<Template[]> {
       resources: true,
       templateLine: true,
       hidden: true,
-      team: { select: { leadId: true, hidden: true } },
+      team: {
+        select: { leadId: true, hidden: true, parent: { select: { leadId: true, hidden: true } } },
+      },
       tasks: { orderBy: taskOrder, select: { title: true } },
     },
   })
@@ -582,7 +595,8 @@ export async function listTemplates(person: Person): Promise<Template[]> {
     resources: row.resources,
     tasks: row.tasks.map(({ title }) => title),
     templateLine: row.templateLine,
-    hidden: row.hidden || row.team?.hidden === true,
+    // Hidden with its team, and with the team that team is part of (rules 14, 76).
+    hidden: row.hidden || row.team?.hidden === true || row.team?.parent?.hidden === true,
     manages: canManage(person, row),
   }))
 }
@@ -709,17 +723,19 @@ const ownTeams = (person: Person) =>
   }) satisfies Prisma.GroupWhereInput
 
 /**
- * Rule 33: the teams whose project the person may create, by name: what "Create a project"
- * offers beside a private project and one listed for everyone (the vault's project ",get
- * protest project template live on the hub", Spec 14.7).
+ * Rule 33: the teams whose project the person may create, by name, a sub-team with its parent's
+ * (rule 76): what "Create a project" offers beside a private project and one listed for everyone
+ * (the vault's project ",get protest project template live on the hub", Spec 14.7).
  */
 export async function listOwnTeams(person: Person): Promise<{ slug: string; name: string }[]> {
   if (!inHub(person)) return []
-  return prisma.group.findMany({
+  const teams = await prisma.group.findMany({
     where: ownTeams(person),
-    orderBy: [{ name: 'asc' }, { id: 'asc' }],
-    select: { slug: true, name: true },
+    select: { slug: true, name: true, parent: { select: { name: true } } },
   })
+  return teams
+    .map((team) => ({ slug: team.slug, name: teamName(team) }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug))
 }
 
 /**
@@ -820,8 +836,9 @@ export type TeamEmails = {
  * response. Null, claiming nothing, for anybody but its creator, for a project that is no
  * team's or whose team is hidden (its members see nothing of it), that is hidden, a template or
  * ended, and for one that was claimed before: the same form sent twice, and every team's
- * project of before 2026-12-01, which the migration `team_project_emails` marked. A project's
- * team never changes ("Share with" shows it, fixed), so once per project is once per team.
+ * project of before 2026-12-01, which the migration `team_project_emails` marked. A project of a
+ * sub-team's family that moves to another team of it (rule 76, `moveProject`) is not new there:
+ * once per project is once ever. A sub-team whose parent is hidden is hidden with it.
  */
 export async function claimTeamEmails(
   person: Person,
@@ -832,7 +849,7 @@ export async function claimTeamEmails(
     where: {
       id: projectId,
       creatorId: person.id,
-      team: { is: { hidden: false } },
+      team: { is: { hidden: false, NOT: { parent: { is: { hidden: true } } } } },
       hidden: false,
       template: false,
       ended: null,
@@ -843,7 +860,12 @@ export async function claimTeamEmails(
   if (count === 0) return null
   const { team, ...project } = await prisma.group.findUniqueOrThrow({
     where: { id: projectId },
-    select: { id: true, name: true, ...PLACE, team: { select: { id: true, name: true } } },
+    select: {
+      id: true,
+      name: true,
+      ...PLACE,
+      team: { select: { id: true, name: true, parent: { select: { name: true } } } },
+    },
   })
   const to = await prisma.user.findMany({
     where: {
@@ -855,7 +877,7 @@ export async function claimTeamEmails(
     select: { id: true, email: true },
     orderBy: { id: 'asc' },
   })
-  return { project, team: team!.name, to }
+  return { project, team: teamName(team!), to }
 }
 
 /**

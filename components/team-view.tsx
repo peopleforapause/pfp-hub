@@ -17,6 +17,7 @@ import {
   NEARBY_MILES,
   profilePath,
   rolePath,
+  subTeamPath,
   teamProjectPath,
 } from '@/lib/links'
 import { mapPath } from '@/lib/map'
@@ -28,7 +29,7 @@ import { DiscordBar, Leave, Pending } from './joining'
 import { Markdown } from './markdown'
 import { ProjectCard } from './project-card'
 import { ChannelActions } from './project-view'
-import { JoinTeam, AccessBadge, RoleBadge } from './team-card'
+import { JoinTeam, AccessBadge, RoleBadge, TeamCard } from './team-card'
 import { Crumb } from './crumb'
 import { pagePhoto } from './head-photo'
 import {
@@ -91,6 +92,7 @@ const MEMBERS = {
   local_community: 'Circle members',
   local_group: 'Group members',
   national_team: 'Members',
+  sub_team: 'Members',
 }
 
 /**
@@ -164,6 +166,32 @@ function RoleLinks({ team, roles }: { team: TeamPage; roles: RoleName[] }) {
       </Link>
     </Fragment>
   ))
+}
+
+/**
+ * What a member does in the team: the sub-teams they are in, each a link to its page (rule 76),
+ * then the roles they hold (`RoleLinks`), set apart by a dot as a card's facts are.
+ */
+function MemberParts({ team, member }: { team: TeamPage; member: TeamPage['members'][number] }) {
+  const { subTeams, roles } = member
+  return (
+    <>
+      {subTeams.map((subTeam, index) => (
+        <Fragment key={subTeam.slug}>
+          {index > 0 && ', '}
+          <Link
+            href={groupPath({ kind: 'sub_team', slug: subTeam.slug })}
+            className="hover:underline"
+            data-testid="member-sub-team"
+          >
+            {subTeam.name}
+          </Link>
+        </Fragment>
+      ))}
+      {subTeams.length > 0 && roles.length > 0 && ' · '}
+      <RoleLinks team={team} roles={roles} />
+    </>
+  )
 }
 
 /**
@@ -255,7 +283,7 @@ export function TeamView({
         crumb={
           <Crumb
             onPhoto={Boolean(team.photo)}
-            href="/teams"
+            href={team.parent ? groupPath(team.parent) : '/teams'}
             aside={
               team.canEdit && (
                 <Link
@@ -268,7 +296,7 @@ export function TeamView({
               )
             }
           >
-            Teams
+            {team.parent?.name ?? 'Teams'}
           </Crumb>
         }
         badge={
@@ -293,7 +321,17 @@ export function TeamView({
         }
       >
         <MetaList>
-          <MetaItem>{TEAM_KINDS[team.kind]}</MetaItem>
+          {/* Rule 76: a sub-team says whose it is where another team says its kind. */}
+          {team.parent ? (
+            <MetaItem icon="network">
+              Part of{' '}
+              <Link href={groupPath(team.parent)} className={textLink} data-testid="parent">
+                {team.parent.name}
+              </Link>
+            </MetaItem>
+          ) : (
+            <MetaItem>{TEAM_KINDS[team.kind]}</MetaItem>
+          )}
           {(team.place || team.miles !== null) && (
             <MetaItem icon="pin">
               <span data-testid="place">
@@ -372,6 +410,33 @@ export function TeamView({
           </Grid>
         </Block>
       )}
+      {/* Rule 76: of every national team and local group, below its open roles (Simon,
+          2026-12-18), the sub-teams the person may see, and with none a line that says so; for
+          its lead and admins "Create sub-team" in it. */}
+      {team.subTeamCards && (
+        <Block title="Sub-teams" testId="sub-teams">
+          {team.subTeamCards.length > 0 ? (
+            <Grid>
+              {team.subTeamCards.map((subTeam) => (
+                <TeamCard key={subTeam.id} team={subTeam} standing inParent />
+              ))}
+            </Grid>
+          ) : (
+            <Empty testId="no-sub-teams">No sub-teams yet.</Empty>
+          )}
+          {team.addsSubTeams && (
+            <p className="mt-4">
+              <Link
+                href={subTeamPath(team)}
+                className={button.secondary}
+                data-testid="create-sub-team"
+              >
+                Create sub-team
+              </Link>
+            </p>
+          )}
+        </Block>
+      )}
 
       <Block title={MEMBERS[team.kind]} testId="members">
         {/* A local circle that an admin added has nobody in it yet (since 2026-11-30). */}
@@ -379,13 +444,15 @@ export function TeamView({
           <Empty testId="no-members">No members yet.</Empty>
         ) : (
           <PersonList
-            people={team.members.map(({ id, name, access, roles, messaging }) => ({
-              id,
-              name,
-              href: profilePath(id),
-              note: NOTES[access],
-              more: roles.length > 0 && <RoleLinks team={team} roles={roles} />,
-              dm: messaging ? dmPath(id) : null,
+            people={team.members.map((member) => ({
+              id: member.id,
+              name: member.name,
+              href: profilePath(member.id),
+              note: NOTES[member.access],
+              more: member.subTeams.length + member.roles.length > 0 && (
+                <MemberParts team={team} member={member} />
+              ),
+              dm: member.messaging ? dmPath(member.id) : null,
             }))}
           />
         )}
@@ -444,10 +511,13 @@ export function TeamView({
           <Leave
             action={leaveGroup}
             what="team"
-            name={team.name}
+            name={team.leads ?? team.name}
             slug={team.slug}
             lead={team.leave === 'lead'}
             admin={person.isAdmin}
+            also={team.alsoLeaves}
+            // Who leads one of its sub-teams asks its lead to hand that over (rule 76).
+            ask={team.access !== 'lead' && team.leave === 'lead' ? (team.lead?.name ?? null) : null}
           />
         </div>
       )}

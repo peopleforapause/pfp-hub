@@ -66,7 +66,8 @@ import type { Person } from './people'
  *     (39, 71), and a lead nothing of a group that is not theirs. A project that follows a
  *     template (67) has the template's name, texts, photo and tasks, which nobody changes in it.
  * 11. Admins alone add a group to the hub, name or change its lead, change its page's address,
- *     hide it and show it again, and take it out of the hub. What has a lead (a national team,
+ *     hide it and show it again, and take it out of the hub; but whoever leads a team also adds
+ *     its sub-teams and names their leads (76). What has a lead (a national team,
  *     a local group, a project joined by application: lib/kinds.ts, `hasLead`) is added with
  *     the admin who adds it as its lead, who is a member with that (since 2026-12-14; before,
  *     they could name another by their email, and a local group without one who had signed up
@@ -88,7 +89,7 @@ import type { Person } from './people'
  *     lead's own membership is nobody's to undo.
  * 14. A hidden group is left out of every list and page for whoever does not manage it, and
  *     takes no applications; a hidden one that anybody could join nobody joins. A hidden
- *     team's projects are hidden with it.
+ *     team's projects and sub-teams are hidden with it (76).
  * 15. Everyone in the hub connects Discord (Spec 17): links a Discord account to themselves,
  *     one that no other person has linked. The bot then gives them on the server the Discord
  *     roles of what they are a member of, of what carries one (lib/kinds.ts, `carriesDiscord`:
@@ -264,7 +265,8 @@ import type { Person } from './people'
  *
  * Teams (data/teams.ts; Spec 12, 14 and 15, P 17 to 19), tested in teams.test.ts:
  *
- * 39. A team is managed by its lead, besides admins. A local community has no lead, and its
+ * 39. A team is managed by its lead, besides admins, and a sub-team by its parent's lead too
+ *     (76). A local community has no lead, and its
  *     creator no more say than its other members: each of them edits its description, its
  *     resources and its events (71) while it is not hidden, and nothing else of it; admins alone manage it (they
  *     remove a member and set all the rest). Once it is a local group, its lead manages it.
@@ -646,6 +648,33 @@ import type { Person } from './people'
  *     an admin, whom the admins' emails and alerts reach; and so does what keeps an admin's
  *     account from deletion (20).
  *
+ * Sub-teams (data/teams.ts, data/memberships.ts; since 2026-12-18, Matilda's ask and Simon's word
+ * in the vault's item "let hub teams have sub-teams, one level deep"), tested in
+ * sub-teams.test.ts:
+ *
+ * 76. A national team or a local group has sub-teams, one level deep: a sub-team is a team of
+ *     its own (39 to 41, 52, 53, 65, 71 to 74) that is part of its parent, and has none itself;
+ *     a local circle has none. Whoever leads the parent and admins add one, with its name and
+ *     description, led by whoever added it, a member with that, until they make one of its
+ *     members its lead, which they alone do of it besides admins (11). Whoever leads the parent
+ *     manages its sub-teams as their own leads do (39), and their projects as a team's lead
+ *     manages the team's (29), and so reads their channels (56). Each
+ *     member of a sub-team is a member of its parent (the trigger `sub_team_parents`): whoever
+ *     gets into a sub-team gets into its parent with it, a trial team member where they are one
+ *     in the sub-team (41), where an application of theirs to the parent is settled. A member of
+ *     the parent joins its sub-teams with one click; anybody else gets in as the parent is got
+ *     into (7, 12, 17), on the sub-team's own page, whose applications its lead and its
+ *     parent's decide (13). Whatever ends a membership of the parent ends those of its
+ *     sub-teams with it (38), and nobody leaves the parent, nor is removed from it, while they
+ *     lead one of them (19, 21). A hidden parent's sub-teams are hidden with it (14). A
+ *     sub-team has no place, no map pin, no starter project (67), nobody nearby (69) and no
+ *     Discord role. Teams lists it among the person's own teams alone, after its parent, whose
+ *     card names its sub-teams; its parent's page lists those the reader may see, below its open
+ *     roles, and says so where there are none. Whoever manages a project of the parent or of one
+ *     of its sub-teams moves it to another of them (not a starter project, a template or a
+ *     project that follows one), without an email: the project's members who are not in the
+ *     team it moves to join that team with it, as one click would let them (32).
+ *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
  * sign-in (the signup form, sign-in links).
@@ -657,11 +686,13 @@ type Led = Pick<Group, 'leadId'>
 
 /**
  * What says who manages a group (rules 4, 29 and 39): its lead; of a project also its creator,
- * its team's lead and its managers, but of one that follows a template (67), admins alone. A
- * local community has no lead: admins alone manage it.
+ * its team's lead and its managers, but of one that follows a template (67), admins alone; of a
+ * sub-team also its parent's lead, and so of a sub-team's project too (76). A local community
+ * has no lead: admins alone manage it.
  */
 export type Managed = Pick<Group, 'kind' | 'leadId' | 'creatorId' | 'followsId'> & {
-  team: Led | null
+  team: (Led & { parent: Led | null }) | null
+  parent: Led | null
   managers: { userId: string }[]
 }
 
@@ -674,7 +705,8 @@ export const MANAGED = {
   leadId: true,
   creatorId: true,
   followsId: true,
-  team: { select: { leadId: true } },
+  team: { select: { leadId: true, parent: { select: { leadId: true } } } },
+  parent: { select: { leadId: true } },
   managers: { where: STILL_MEMBER, select: { userId: true } },
 } satisfies Prisma.GroupSelect
 
@@ -761,10 +793,17 @@ export function withMessaging(
   return { ...IN_HUB, OR: [{ isAdmin: true }, { email: { in: named } }] }
 }
 
-/** Rule 14: a group that is not hidden, nor a project of a team that is. */
+/**
+ * Rules 14 and 76: a group that is not hidden, nor a project or a sub-team of a team that is,
+ * nor a project of a sub-team of one.
+ */
 export const SHOWN = {
   hidden: false,
-  NOT: { team: { is: { hidden: true } } },
+  NOT: [
+    { team: { is: { hidden: true } } },
+    { parent: { is: { hidden: true } } },
+    { team: { is: { parent: { is: { hidden: true } } } } },
+  ],
 } satisfies Prisma.GroupWhereInput
 
 /** Rule 22: a filter that no group passes: what there is for whoever is not in the hub. */
@@ -821,17 +860,21 @@ export function statusIn(
 }
 
 /**
- * Rules 4, 5, 10, 29 and 39: an admin, the group's lead, and of a project its creator, its
- * team's lead and its managers. A local community, which has no lead, and a project that follows
- * a template (67), admins alone.
+ * Rules 4, 5, 10, 29, 39 and 76: an admin, the group's lead, of a sub-team its parent's lead,
+ * and of a project its creator, its team's lead, of a sub-team's project its parent's lead, and
+ * its managers. A local community, which has no lead, and a project that follows a template
+ * (67), admins alone.
  */
 export function canManage(person: Person, group: Managed): boolean {
   if (!inHub(person)) return false
   if (person.isAdmin || group.leadId === person.id) return true
+  if (group.kind === 'sub_team') return group.parent?.leadId === person.id
   if (!isProject(group.kind) || group.followsId !== null) return false
   return (
     group.creatorId === person.id ||
     group.team?.leadId === person.id ||
+    // Of a sub-team's project also its parent's lead (rule 76).
+    group.team?.parent?.leadId === person.id ||
     group.managers.some(({ userId }) => userId === person.id)
   )
 }
@@ -849,8 +892,10 @@ export function managedBy(person: Person): Prisma.GroupWhereInput {
     OR: [
       { leadId: person.id },
       { kind: { in: [...PROJECTS] }, creatorId: person.id },
-      // Only a project has a team.
+      // Only a project has a team, and only a sub-team a parent (rule 76).
       { team: { leadId: person.id } },
+      { parent: { leadId: person.id } },
+      { team: { parent: { leadId: person.id } } },
       { kind: { in: [...PROJECTS] }, managers: { some: { userId: person.id, ...STILL_MEMBER } } },
     ],
   }

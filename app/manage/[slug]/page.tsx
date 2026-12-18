@@ -53,7 +53,7 @@ import { editedFieldsOf, projectSettingsOf } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
 import { SHARE } from '@/lib/projects'
 import { requireInHub } from '@/lib/session'
-import { localGroupName } from '@/lib/teams'
+import { localGroupName, teamName } from '@/lib/teams'
 import { stateName } from '@/lib/zip'
 import {
   acceptApplication,
@@ -201,20 +201,24 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   // A project of its own is ended, and reopened (rule 35): not one nobody joins, nor a template.
   const ends = isProject(group.kind) && group.enrolls === null && !group.template
   // A project's member is made a manager (rule 29), but not who manages it already as its lead,
-  // its creator or its team's lead; nobody of one that follows a template, which admins alone
-  // manage.
+  // its creator, its team's lead or, of a sub-team's project, the parent's lead (76); nobody of
+  // one that follows a template, which admins alone manage.
   const heads =
     isProject(group.kind) && !group.follows
-      ? [group.leadId, group.creatorId, group.team?.leadId].filter((id) => typeof id === 'string')
+      ? [group.leadId, group.creatorId, group.team?.leadId, group.team?.parent?.leadId].filter(
+          (id) => typeof id === 'string',
+        )
       : null
   // Admins add people to a team or a project that is not hidden and takes people, and whoever
   // manages a project to it (rule 51; to a project since 2026-12-04).
   const adds = members !== null && (await addsTo(person, group.id))
   // Admins make a member the lead of what has one, and of a local circle, which that
   // makes a local group (rules 11, 48; since 2026-11-29); of a project that kept its lead when
-  // it came to be joined with one click too (the quests of 2026-11-30).
+  // it came to be joined with one click too (the quests of 2026-11-30); and whoever leads a
+  // team that of its sub-teams (rule 76).
   const circle = group.kind === 'local_community'
-  const leads = person.isAdmin && (hasLead(group) || circle || group.leadId !== null)
+  const namesLead = person.isAdmin || group.parent?.leadId === person.id
+  const leads = namesLead && (hasLead(group) || circle || group.leadId !== null)
 
   return (
     <HubFrame person={person}>
@@ -230,6 +234,8 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
           of={{
             ...Object.fromEntries(fields.map((field) => [field, group[field]])),
             ...(joins && { byApplication: group.byApplication }),
+            // Rule 76: the team it is in, which Save moves it from only where this form changed it.
+            ...(group.family && { team: `${SHARE.team}${group.team?.slug}` }),
           }}
         />
         <Marks kept={kept} of={settings} />
@@ -428,7 +434,8 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
  * Who a project is shared with, last in its content, as "Create a project" says it (since
  * 2026-11-29, in place of Admin's box "Listed for everyone" and of "List it for everyone" at
  * the foot of the project's page), and what the person may do of it. A team's project is its
- * team's, which shows fixed: it is never listed (rule 32). Admins list a project of no team and
+ * team's, which shows fixed: it is never listed (rule 32); of a team's family, whoever manages
+ * it picks another team of the family, which Save moves it to (`family`; rule 76). Admins list a project of no team and
  * unlist it, at once, as the box did (rule 47). Its creator who is no admin asks to list it
  * while it runs, is unlisted and no request of theirs waits (rule 34): "Everyone (needs
  * approval)", which Save sends. Anybody else who manages it sees it fixed, as it is: listed,
@@ -443,10 +450,21 @@ function Sharing({
   person: Person
   kept: Kept | null
 }) {
+  if (group.family) {
+    return (
+      <ShareWith value={`${SHARE.team}${group.team?.slug}`} kept={kept}>
+        {group.family.map(({ slug, name }) => (
+          <option key={slug} value={`${SHARE.team}${slug}`}>
+            {name}
+          </option>
+        ))}
+      </ShareWith>
+    )
+  }
   if (group.team) {
     return (
       <ShareWith value="team" fixed>
-        <option value="team">{group.team.name}</option>
+        <option value="team">{teamName(group.team)}</option>
       </ShareWith>
     )
   }
@@ -761,7 +779,8 @@ function Members({
                 </button>
               </details>
             )}
-            {member.id !== leadId && (
+            {/* Not its lead, nor a lead of one of its sub-teams, who stays (rules 19, 76). */}
+            {member.id !== leadId && !member.leadsSubTeam && (
               <details className="text-right" data-testid="remove-member">
                 <summary className={quietAction}>Remove</summary>
                 <button
