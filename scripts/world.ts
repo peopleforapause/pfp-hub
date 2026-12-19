@@ -680,7 +680,8 @@ export const TEAMS: readonly Team[] = [
     ],
   },
   // A sub-team of the Comms team (rule 76; since 2026-12-18): its lead Caleb, Diane, who leads
-  // Comms, and one application, from Hannah, who is in neither; Laura is in Comms and not in it.
+  // Comms and holds its one role, and one application, from Hannah, who is in neither; Laura is
+  // in Comms and not in it.
   {
     slug: 'social-media',
     name: 'Social media',
@@ -690,6 +691,18 @@ export const TEAMS: readonly Team[] = [
       'We run our accounts: a post most days, short clips from talks and protests, and answers to everyone who writes to us.\n\n### Who should join\n\nPeople who like posting and can check the accounts on a few evenings a week. Caleb shows you how we write a post.',
     lead: 'caleb',
     members: ['caleb', 'diane'],
+    roles: [
+      {
+        name: 'Community manager',
+        text: roleText(
+          'Answers everyone who comments on our posts or writes to our accounts.',
+          'Caleb, who leads Social media.',
+          '- Every comment and message answered within a day.',
+          `- ${doc('posting_guide')}`,
+        ),
+        holders: ['diane'],
+      },
+    ],
     applied: [
       ['hannah', 'I post for my church’s accounts every week and could take two evenings.'],
     ],

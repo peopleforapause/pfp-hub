@@ -1858,18 +1858,30 @@ def teams_checks(w, state, path):
         expect(w.tid("projects").locator("article")).to_have_count(3)
         # Rule 53: the open roles stand below the projects and above the members, each a card that opens its page: those
         # nobody holds, and one shown as open while held, with who holds it; each member's roles follow their name and
-        # what they are there, by name, each a link to its page.
+        # what they are there, by name, each a link to its page. The lead first, then by role, the trial team member
+        # with the lead, who holds the same (the vault's item "let hub team members be sorted by role"); below them, under
+        # its name, the people of its sub-team, each with what they are there: Diane, who leads Comms, is a member of it
+        # and holds its role (rule 76).
         members = w.tid("members").locator("li")
         expect(members).to_have_text(
             [
-                re.compile("Diane K. · lead · Social media · Newsletter editor$"),
-                re.compile("Caleb P. · Social media · Press officer, Video editor$"),
+                re.compile("Diane K. · lead · Newsletter editor$"),
                 re.compile("Laura W. · trial team member · Newsletter editor$"),
+                re.compile("Caleb P. · Press officer, Video editor$"),
+                re.compile("Caleb P. · lead$"),
+                re.compile("Diane K. · Community manager$"),
             ]
         )
-        expect(members.get_by_test_id("role").nth(1)).to_have_attribute(
+        expect(members.get_by_test_id("role").nth(2)).to_have_attribute(
             "href", "/teams/comms/roles/comms-press-officer"
         )
+        expect(members.get_by_test_id("role").nth(4)).to_have_attribute(
+            "href", "/teams/social-media/roles/social-media-community-manager"
+        )
+        sub_team = w.tid("sub-team-members")
+        expect(sub_team.get_by_test_id("sub-team-name")).to_have_text(["Social media"])
+        expect(sub_team.get_by_test_id("sub-team-name")).to_have_attribute("href", "/teams/social-media")
+        expect(sub_team.locator("li")).to_have_count(2)
         open_roles = w.tid("open-roles").get_by_test_id("role")
         expect(open_roles.locator("h3")).to_have_text(["Designer", "Newsletter editor", "Social media manager"])
         expect(open_roles.locator("p")).to_have_text(["Diane K., Laura W."])
@@ -1945,8 +1957,8 @@ def teams_checks(w, state, path):
             expect(members).to_have_text(
                 [
                     re.compile("Greg Sandoval · lead$"),
-                    re.compile("Gloria Simmons · Treasurer$"),
                     re.compile("Ruth Lindqvist · Meeting host$"),
+                    re.compile("Gloria Simmons · Treasurer$"),
                 ]
             )
             # Rule 69: to whoever manages it, where nobody else in the hub lives near it, that nobody does.
@@ -5986,13 +5998,14 @@ def manage(browser, width, options, shots, errors, emails):
     expect(lead.tid("manage-role").get_by_test_id("open-role")).to_have_text(["Welcome call host"])
     expect(lead.tid("role-facts")).to_have_text(["Laura Whitfield, Nadia Haddad"])
     lead.shot("manage-roles")
-    # The team's page has it beside each of its holders, and its own page is one click from there.
+    # The team's page has it beside each of its holders, who stand together after the lead, by name, a trial team
+    # member among them; and its own page is one click from there.
     lead.goto("/teams/community-engagement")
     expect(lead.tid("members").locator("li")).to_have_text(
         [
             re.compile("Alicia Moreno · lead$"),
-            re.compile("Nadia Haddad · Welcome call host$"),
             re.compile("Laura Whitfield · trial team member · Welcome call host$"),
+            re.compile("Nadia Haddad · Welcome call host$"),
         ]
     )
     expect(lead.tid("open-roles")).to_have_count(0)
@@ -6021,7 +6034,7 @@ def manage(browser, width, options, shots, errors, emails):
     lead.tid("back").click()
     open_roles = lead.tid("open-roles").get_by_test_id("role")
     expect(open_roles.locator("h3")).to_have_text(["Welcome call host"])
-    expect(open_roles.locator("p")).to_have_text(["Nadia Haddad, Laura Whitfield"])
+    expect(open_roles.locator("p")).to_have_text(["Laura Whitfield, Nadia Haddad"])
     lead.shot("team-role-open-to-more")
     lead.goto(role_page.removeprefix(URL))
     lead.tid("edit").click()

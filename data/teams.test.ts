@@ -849,6 +849,37 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
     })
   })
 
+  it('lists a team’s people by role: its lead, then each role’s holders together, then its team members, then its trial team members (since 2026-12-19)', async () => {
+    const [amy, bob, cat, dan, eve, zed] = await Promise.all(
+      ['Amy', 'Bob', 'Cat', 'Dan', 'Eve', 'Zed'].map((name) => createPerson({ name })),
+    )
+    for (const one of [amy, cat, eve, zed]) await createMembership(one.id, comms.id, 'member')
+    for (const one of [bob, dan]) {
+      await prisma.membership.create({
+        data: { userId: one.id, groupId: comms.id, status: 'member', trial: true },
+      })
+    }
+    await give(comms, 'Press officer', amy, bob, eve)
+    await give(comms, 'Designer', zed, eve, teamLead)
+    // Whoever holds several stands with the first; the lead stands first, whatever they hold; a
+    // trial team member who holds one stands with its other holders.
+    expect(
+      (await getTeam(far, 'comms'))?.members.map(({ name, access, roles }) => [
+        name,
+        access,
+        names(roles),
+      ]),
+    ).toEqual([
+      ['Team L.', 'lead', ['Designer']],
+      ['Eve', 'member', ['Designer', 'Press officer']],
+      ['Zed', 'member', ['Designer']],
+      ['Amy', 'member', ['Press officer']],
+      ['Bob', 'trial', ['Press officer']],
+      ['Cat', 'member', []],
+      ['Dan', 'trial', []],
+    ])
+  })
+
   it('keeps a role that is open to more people among the open ones while others hold it, naming them (since 2026-12-09)', async () => {
     await accepted(member, comms, teamLead)
     expect(await addRole(teamLead, comms.id, { ...ROLE, holders: [teamLead.id] })).toBe(true)
@@ -950,8 +981,8 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
       const lead = own === neighbor ? 'Group L.' : 'Group Lead'
       expect((await getTeam(own, 'greenville'))?.members).toMatchObject([
         { name: lead, roles: [{ name: 'Host' }] },
-        { name: 'Neighbor', roles: [] },
         { name: 'Outside', roles: [{ name: 'Host' }, { name: 'Treasurer' }] },
+        { name: 'Neighbor', roles: [] },
       ])
       expect((await getRole(own, 'greenville', treasurer.id))?.holders).toEqual([
         { id: outside.id, name: 'Outside' },

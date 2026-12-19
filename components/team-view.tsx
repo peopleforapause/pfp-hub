@@ -4,7 +4,7 @@ import { leaveGroup } from '@/app/projects/actions'
 import type { GroupMessaging } from '@/data/messages'
 import type { Person } from '@/data/people'
 import type { ProjectCard as Project } from '@/data/projects'
-import type { NearbyPerson, RoleName, TeamPage } from '@/data/teams'
+import type { NearbyPerson, RoleName, TeamMember, TeamPage } from '@/data/teams'
 import { discordOn } from '@/lib/discord'
 import { firstNameOf, membersLabel, milesLabel, roleCardLabel } from '@/lib/format'
 import { TEAM_KINDS } from '@/lib/kinds'
@@ -68,8 +68,9 @@ import {
 // below the projects, as Simon put it: the vault's items "make a team's open roles prominent on
 // its hub page" and "move a team's open roles below its projects and make the role form's box
 // say what it does"), with a button that says what one does there (`OpenRole`); who is in it, by
-// what they are there,
-// each with the roles they hold, each role opening its page (rule 53; since 2026-11-29); of a
+// what they are there, its lead first, then by role (`byRole` of data/teams.ts),
+// each with the roles they hold, each role opening its page (rule 53; since 2026-11-29), and
+// below them each sub-team's people under its name (rule 76); of a
 // local circle or a local group, whose members are "Circle members" and "Group members", below
 // them for whoever is in it or manages
 // it who else in the hub lives near it, nearest first (rule 69), whom they invite with
@@ -157,7 +158,7 @@ function HelloBox({ team }: { team: TeamPage }) {
 }
 
 /** A member's roles by name, each a link to its page (rule 53), muted as the line they stand in. */
-function RoleLinks({ team, roles }: { team: TeamPage; roles: RoleName[] }) {
+function RoleLinks({ team, roles }: { team: { slug: string }; roles: RoleName[] }) {
   return roles.map((role, index) => (
     <Fragment key={role.id}>
       {index > 0 && ', '}
@@ -169,28 +170,21 @@ function RoleLinks({ team, roles }: { team: TeamPage; roles: RoleName[] }) {
 }
 
 /**
- * What a member does in the team: the sub-teams they are in, each a link to its page (rule 76),
- * then the roles they hold (`RoleLinks`), set apart by a dot as a card's facts are.
+ * The people of a team, or of one of its sub-teams (rule 76), in the order `getTeam` gives them
+ * (`byRole`), each with what they are in it and the roles they hold there.
  */
-function MemberParts({ team, member }: { team: TeamPage; member: TeamPage['members'][number] }) {
-  const { subTeams, roles } = member
+function Members({ team, members }: { team: { slug: string }; members: TeamMember[] }) {
   return (
-    <>
-      {subTeams.map((subTeam, index) => (
-        <Fragment key={subTeam.slug}>
-          {index > 0 && ', '}
-          <Link
-            href={groupPath({ kind: 'sub_team', slug: subTeam.slug })}
-            className="hover:underline"
-            data-testid="member-sub-team"
-          >
-            {subTeam.name}
-          </Link>
-        </Fragment>
-      ))}
-      {subTeams.length > 0 && roles.length > 0 && ' · '}
-      <RoleLinks team={team} roles={roles} />
-    </>
+    <PersonList
+      people={members.map((member) => ({
+        id: member.id,
+        name: member.name,
+        href: profilePath(member.id),
+        note: NOTES[member.access],
+        more: member.roles.length > 0 && <RoleLinks team={team} roles={member.roles} />,
+        dm: member.messaging ? dmPath(member.id) : null,
+      }))}
+    />
   )
 }
 
@@ -443,18 +437,25 @@ export function TeamView({
         {team.size === 0 ? (
           <Empty testId="no-members">No members yet.</Empty>
         ) : (
-          <PersonList
-            people={team.members.map((member) => ({
-              id: member.id,
-              name: member.name,
-              href: profilePath(member.id),
-              note: NOTES[member.access],
-              more: member.subTeams.length + member.roles.length > 0 && (
-                <MemberParts team={team} member={member} />
-              ),
-              dm: member.messaging ? dmPath(member.id) : null,
-            }))}
-          />
+          <>
+            {team.members.length > 0 && <Members team={team} members={team.members} />}
+            {/* Rule 76: each sub-team's people below its name, which opens its page (since
+                2026-12-19, the vault's item "let hub team members be sorted by role"). */}
+            {team.subTeamMembers.map((subTeam) => (
+              <div key={subTeam.slug} data-testid="sub-team-members">
+                <h3 className="mt-6 mb-2.5 text-lg font-extrabold">
+                  <Link
+                    href={groupPath({ kind: 'sub_team', slug: subTeam.slug })}
+                    className="hover:underline"
+                    data-testid="sub-team-name"
+                  >
+                    {subTeam.name}
+                  </Link>
+                </h3>
+                <Members team={subTeam} members={subTeam.members} />
+              </div>
+            ))}
+          </>
         )}
       </Block>
 

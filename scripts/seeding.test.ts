@@ -300,7 +300,7 @@ describe('the seed', () => {
     expect(await prisma.resourceSection.count()).toBe(3)
   })
 
-  it('has roles in two teams, in every state a page shows one in (rule 53)', async () => {
+  it('has roles in three teams, in every state a page shows one in (rule 53)', async () => {
     await seed()
     const roles = await prisma.role.findMany({
       orderBy: [{ group: { slug: 'asc' } }, { name: 'asc' }],
@@ -321,8 +321,9 @@ describe('the seed', () => {
       ...holders.map(({ membership }) => membership.user.email),
     ])
     // One that one person holds, who holds a second; one that two hold, the team's lead and a
-    // trial team member, open to more people; two that are open; and in a local group one whose
-    // holder is outside the hub. The other four teams have none.
+    // trial team member, open to more people; two that are open; in a local group one whose
+    // holder is outside the hub; and in a sub-team one that the parent's lead holds. The other
+    // four teams have none.
     expect(held).toEqual([
       ['comms', 'Designer'],
       ['comms', 'Newsletter editor', emailOf('diane'), emailOf('laura')],
@@ -331,6 +332,7 @@ describe('the seed', () => {
       ['comms', 'Video editor', emailOf('caleb')],
       ['madison', 'Meeting host', emailOf('ruth')],
       ['madison', 'Treasurer', emailOf('gloria')],
+      ['social-media', 'Community manager', emailOf('diane')],
     ])
     const [, editor, press, , , , treasurer] = roles
     expect(editor.holders.map(({ membership }) => membership.trial)).toEqual([false, true])
@@ -339,7 +341,7 @@ describe('the seed', () => {
     // Each at an address the walkthrough names.
     expect(press.id).toBe(roleId('comms', 'Press officer'))
     expect(press.id).toBe('comms-press-officer')
-    expect(await prisma.group.count({ where: { roles: { some: {} } } })).toBe(2)
+    expect(await prisma.group.count({ where: { roles: { some: {} } } })).toBe(3)
   })
 
   it('has conversations in the channels of teams and projects, each message by somebody who may write there', async () => {
