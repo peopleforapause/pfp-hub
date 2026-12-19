@@ -85,9 +85,10 @@ import {
 // applications; then what the group's page shows, in the page's order (since 2026-12-11,
 // Simon: "generally the sorting should be sensible and intuitively matching there"; before,
 // the members and roles came first, and the events after what is kept for members): what
-// everyone reads, of a project last who it is shared with and below that, while that is
-// everyone, how it is joined (rule 63; since 2026-11-30); its events as a list, of a project
-// that runs and is no template, and of a team (rule 71; since 2026-12-10); what is kept for
+// everyone reads; right below it, of a project, a block of its own, "Sharing": who it is
+// shared with and below that, while that is everyone, how it is joined (rule 63; since
+// 2026-11-30); its events as a list, of a project that runs and is no template, and of a team
+// (rule 71; since 2026-12-10); what is kept for
 // members; a project's tasks as a list, each with who does it, whether it is done or else its
 // due date, and its way up and down (since 2026-11-28); a project's resources, below its tasks
 // as on its page (since 2026-11-28; the vault's project ",get protest project template live on
@@ -164,7 +165,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   // A project's resources stand below its tasks, as on its page (Spec 21 there).
   const resourcesBelow = isProject(group.kind) && fields.includes('resources')
   // What admins set of a project: Template with its line, and of one that is no team's and no
-  // template its listing ("Share with", in its content) and its place too.
+  // template its listing ("Share with", in "Sharing") and its place too.
   const has = person.isAdmin ? projectSettingsOf(group) : null
   const project = has
     ? {
@@ -431,7 +432,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
 }
 
 /**
- * Who a project is shared with, last in its content, as "Create a project" says it (since
+ * Who a project is shared with, first in "Sharing", as "Create a project" says it (since
  * 2026-11-29, in place of Admin's box "Listed for everyone" and of "List it for everyone" at
  * the foot of the project's page), and what the person may do of it. A team's project is its
  * team's, which shows fixed: it is never listed (rule 32); of a team's family, whoever manages

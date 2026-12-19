@@ -77,11 +77,12 @@ export function blank(joining: Joining): Shown {
 /**
  * A group's content (`fieldsOf`, or of them `fields`: what a community's member edits), first
  * what everyone reads, its page's photo above it all (`photo`, rule 74: Manage's, not the form
- * that adds a group), with a project's "Share with" last (`share`; since 2026-11-29), and
- * below it how one listed for everyone is joined (`JoiningChoice`; since 2026-11-30), then
- * what is kept for members; as it was typed, of a form that came back unsaved (`kept`). What
- * stands between the two (`between`) is what the group's page has between them: its events
- * (since 2026-12-11, Simon: Manage in the order of the page).
+ * that adds a group); right below it, in a block of its own, "Sharing": a project's "Share
+ * with" (`share`; since 2026-11-29) and below it how one listed for everyone is joined
+ * (`JoiningChoice`; since 2026-11-30), where there is a "Share with"; then what is kept for
+ * members; as it was typed, of a form that came back unsaved (`kept`). What stands between the
+ * two (`between`) is what the group's page has between them: its events (since 2026-12-11,
+ * Simon: Manage in the order of the page).
  */
 export function ContentBlocks({
   group,
@@ -107,10 +108,13 @@ export function ContentBlocks({
           fields={fields.filter((field) => !isForMembers(field))}
           kept={kept}
           first={photo}
-        >
-          {share}
-        </Fields>
+        />
       </Block>
+      {share && (
+        <Block title="Sharing" testId="sharing">
+          <div className={CARD}>{share}</div>
+        </Block>
+      )}
       {between}
       {fields.some(isForMembers) && (
         <Block title="For members" testId="for-members">
@@ -134,22 +138,17 @@ export function ResourcesBlock({ group, kept }: { group: Shown; kept?: Kept | nu
   )
 }
 
-/**
- * A line each, the texts as markdown, in a card; what precedes them in it (`first`) and what
- * follows them (`children`).
- */
+/** A line each, the texts as markdown, in a card; what precedes them in it (`first`). */
 function Fields({
   group,
   fields,
   kept,
   first,
-  children,
 }: {
   group: Shown
   fields: ContentField[]
   kept?: Kept | null
   first?: ReactNode
-  children?: ReactNode
 }) {
   return (
     <div className={CARD}>
@@ -157,7 +156,6 @@ function Fields({
       {fields.map((field) => (
         <Field key={field} group={group} field={field} kept={kept} />
       ))}
-      {children}
     </div>
   )
 }
@@ -231,9 +229,9 @@ function Field({ group, field, kept }: { group: Shown; field: ContentField; kept
  * makes beside a member in Manage (since 2026-11-29; the one way since 2026-12-14, when a new
  * team's form lost its lead's email); of a project (`project`: lib/manage.ts,
  * `projectSettingsOf`) its place among the recommended ones (where it may be listed, which
- * "Share with" in its content says: since 2026-11-29, in place of the box "Listed for everyone"
- * here), and whether it is a template (Spec 14.1), with the line on its card in Resources that
- * says what it is a template for (the vault's project ",get protest project template live on
+ * "Share with" in its block "Sharing" says: since 2026-11-29, in place of the box "Listed for
+ * everyone" here), and whether it is a template (Spec 14.1), with the line on its card in
+ * Resources that says what it is a template for (the vault's project ",get protest project template live on
  * the hub", Spec 14.1); and, where `hidden` is given (a new team's form), whether it is hidden
  * (`HideBox`), which Manage has at its top instead. Of a form that came back (`kept`), as it
  * was typed.

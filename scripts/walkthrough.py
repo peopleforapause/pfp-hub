@@ -1980,6 +1980,7 @@ def teams_checks(w, state, path):
         expect(w.tid("follows").get_by_role("link")).to_have_attribute("href", "/manage/template-local-organizing")
         expect(w.tid("manage-tasks")).to_have_count(0)
         expect(w.tid("make-manager")).to_have_count(0)
+        expect(w.tid("sharing")).to_have_count(0)
     if state == "admin" and path in ("/manage/template-local-organizing", "/templates/template-local-organizing"):
         # Rule 67 (since 2026-12-15, Simon's ask): whoever edits the template is told that every circle's copy follows it.
         expect(w.tid("starter-circles")).to_have_text(
@@ -2324,16 +2325,26 @@ def manage_checks(w, state, path):
     if state == "admin" and path == "/manage/talk-to-friends":
         # Spec 14.1: its tasks, and its events (rule 71; since 2026-12-10); what admins set of a project. In the order
         # of its page (since 2026-12-11, Simon): what it is, its events, what members get, its tasks, its resources,
-        # its members.
+        # its members; right below what it is, who it is shared with and how it is joined, under "Sharing".
         order = w.page.locator("form > section").evaluate_all("parts => parts.map((part) => part.dataset.testid)")
-        shown = ["content", "manage-events", "for-members", "manage-tasks", "manage-resources", "manage-members"]
+        shown = [
+            "content",
+            "sharing",
+            "manage-events",
+            "for-members",
+            "manage-tasks",
+            "manage-resources",
+            "manage-members",
+        ]
         assert [part for part in order if part in shown] == shown, order
         expect(w.tid("manage-task")).to_have_count(3)
         expect(w.tid("manage-event")).to_have_text([re.compile("^Workshop: bringing up AI risk news")])
         expect(w.tid("add-event")).to_be_visible()
-        # Who it is shared with, last in its content, as "Create a project" says it; an admin's choice holds at once
+        # Who it is shared with, under "Sharing", as "Create a project" says it; an admin's choice holds at once
         # (since 2026-11-29, in place of the box "Listed for everyone" in Admin).
-        expect(w.tid("content").get_by_test_id("share")).to_have_value("listed")
+        expect(w.tid("sharing").get_by_role("heading")).to_have_text("Sharing")
+        expect(w.tid("sharing").get_by_test_id("share")).to_have_value("listed")
+        expect(w.tid("sharing").get_by_test_id("joining")).to_be_visible()
         expect(w.tid("share").locator("option")).to_have_text(["Only the people you invite", "Everyone"])
         expect(w.tid("listed")).to_have_count(0)
         # Below it, while it says "Everyone", how it is joined (rule 63; since 2026-11-30): this one with one click.
@@ -2369,7 +2380,7 @@ def manage_checks(w, state, path):
         # Spec 14.4: a template is a project an admin marked Template; nobody ends it. Everyone finds it on Resources,
         # and it stands in no list: nothing of listing or sharing (since 2026-11-29).
         expect(w.tid("template")).to_be_checked()
-        for absent in ("share", "listed"):
+        for absent in ("sharing", "share", "listed"):
             expect(w.tid(absent)).to_have_count(0)
         expect(w.page.locator("input[name=recommended]")).to_have_count(0)
         expect(w.tid("manage-task")).to_have_count(4)
@@ -2381,7 +2392,7 @@ def manage_checks(w, state, path):
     if state == "admin" and path == "/manage/get-started":
         # A project nobody joins: its content and tasks; never listed anew, a template, hidden, ended or removed.
         expect(w.tid("manage-task")).to_have_count(4)
-        for absent in ("share", "listed", "template", "hide", "manage-end", "remove", "manage-members"):
+        for absent in ("sharing", "share", "listed", "template", "hide", "manage-end", "remove", "manage-members"):
             expect(w.tid(absent)).to_have_count(0)
     if state == "admin" and path == "/manage/comms/add-member":
         expect(w.tid("find-member").locator("input[name=name]")).to_have_value("")
