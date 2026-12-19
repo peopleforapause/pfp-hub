@@ -220,9 +220,18 @@ describe('rule 76: a national team or a local group has sub-teams, one level dee
     expect((await listTeams(member)).yours.map(({ slug }) => slug)).toEqual([comms.slug, made.slug])
     const page = await getTeam(outsider, comms.slug)
     expect(page?.subTeamCards?.map(({ slug }) => slug)).toEqual([made.slug])
-    expect(page?.members.find(({ id }) => id === member.id)).toMatchObject({
-      subTeams: [{ name: 'Social media', slug: made.slug }],
-    })
+    // Its people below its name, apart from the team's own (since 2026-12-19).
+    expect(page?.members.map(({ id }) => id)).toEqual([teamLead.id])
+    expect(page?.subTeamMembers).toMatchObject([
+      {
+        name: 'Social media',
+        slug: made.slug,
+        members: [
+          { id: teamLead.id, access: 'lead' },
+          { id: member.id, access: 'member' },
+        ],
+      },
+    ])
     expect(await getTeam(outsider, made.slug)).toMatchObject({
       parent: { slug: comms.slug, name: 'Comms team' },
     })
@@ -235,6 +244,105 @@ describe('rule 76: a national team or a local group has sub-teams, one level dee
     await updateSettings(admin, comms.id, { hidden: true })
     expect(await getTeam(outsider, made.slug)).toBeNull()
     expect(await getTeam(teamLead, made.slug)).not.toBeNull()
+  })
+
+  it('lists on the parent’s page its own people, then each sub-team’s below its name, each by its own lead and roles (since 2026-12-19)', async () => {
+    const made = await socialMedia()
+    const press = await createSubTeam(teamLead, comms.slug, { name: 'Press', description: '' })
+    const [holder, quiet, solo, writer] = await Promise.all(
+      ['Holder', 'Quiet', 'Solo', 'Writer'].map((name) => createPerson({ name })),
+    )
+    for (const one of [holder, quiet, solo, writer]) {
+      await createMembership(one.id, comms.id, 'member')
+    }
+    await joinOpen(member, made.slug)
+    await joinOpen(writer, made.slug)
+    for (const one of [holder, quiet, writer]) await joinOpen(one, press!.slug)
+    expect(await setLead(teamLead, made.id, member.id)).toBe(true)
+    const role = (groupId: string, name: string, ...people: Person[]) =>
+      prisma.role.create({
+        data: { groupId, name, holders: { create: people.map(({ id }) => ({ userId: id })) } },
+      })
+    await role(comms.id, 'Editor', holder)
+    await role(made.id, 'Poster', writer)
+    const listed = async (person: Person) => {
+      const page = await getTeam(person, comms.slug)
+      return [
+        page?.members.map(({ id, roles }) => [id, roles.map(({ name }) => name)]),
+        page?.subTeamMembers.map(({ name, members }) => [
+          name,
+          members.map(({ id, access, roles }) => [id, access, roles.map(({ name }) => name)]),
+        ]),
+      ]
+    }
+    // The team's own: its lead, whoever holds one of its roles, whoever is in no sub-team. Someone
+    // in two stands below each, with what they are there; the size counts each person once.
+    expect(await listed(outsider)).toEqual([
+      [
+        [teamLead.id, []],
+        [holder.id, ['Editor']],
+        [solo.id, []],
+      ],
+      [
+        [
+          'Press',
+          [
+            [teamLead.id, 'lead', []],
+            [holder.id, 'member', []],
+            [quiet.id, 'member', []],
+            [writer.id, 'member', []],
+          ],
+        ],
+        [
+          'Social media',
+          [
+            [member.id, 'lead', []],
+            [writer.id, 'member', ['Poster']],
+            [teamLead.id, 'member', []],
+          ],
+        ],
+      ],
+    ])
+    expect((await getTeam(outsider, comms.slug))?.size).toBe(6)
+    // Whoever may not see a sub-team finds its people among the team's own, but in another one.
+    await prisma.group.update({ where: { id: press!.id }, data: { hidden: true } })
+    const [own, below] = await listed(outsider)
+    expect(own).toEqual([
+      [teamLead.id, []],
+      [holder.id, ['Editor']],
+      [quiet.id, []],
+      [solo.id, []],
+    ])
+    expect(below?.map(([name]) => name)).toEqual(['Social media'])
+    expect((await listed(teamLead))[1]?.map(([name]) => name)).toEqual(['Press', 'Social media'])
+    // A sub-team's own page lists its people alone, by its lead and roles.
+    expect((await getTeam(outsider, made.slug))?.members.map(({ id }) => id)).toEqual([
+      member.id,
+      writer.id,
+      teamLead.id,
+    ])
+    expect((await getTeam(outsider, made.slug))?.subTeamMembers).toEqual([])
+  })
+
+  it('shows below a sub-team’s name the roles of whoever is outside the hub to its own people alone (rule 53)', async () => {
+    const made = await socialMedia()
+    const invited = await createPerson({ name: 'Invited', standing: 'invited' })
+    // Into the sub-team, and with that into Comms.
+    await createMembership(invited.id, made.id, 'member')
+    await prisma.role.create({
+      data: { groupId: made.id, name: 'Poster', holders: { create: [{ userId: invited.id }] } },
+    })
+    const rolesOf = async (person: Person) =>
+      (await getTeam(person, comms.slug))?.subTeamMembers[0].members
+        .filter(({ id }) => id === invited.id)
+        .map(({ roles }) => roles.map(({ name }) => name))
+    // Comms' own people read them in the list, but for the sub-team's role nobody else outside it.
+    expect(await rolesOf(member)).toEqual([[]])
+    expect(await rolesOf(outsider)).toEqual([])
+    expect(await rolesOf(teamLead)).toEqual([['Poster']])
+    expect(await rolesOf(admin)).toEqual([['Poster']])
+    await joinOpen(member, made.slug)
+    expect(await rolesOf(member)).toEqual([['Poster']])
   })
 
   it('shows Sub-teams on every national team and local group, none yet too, and on no local circle or sub-team', async () => {

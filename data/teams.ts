@@ -244,21 +244,32 @@ function roleWay(
 export type TeamMember = {
   id: string
   name: string
+  /** What they are in the team they are listed under: its lead, a team member, a trial team member. */
   access: Exclude<TeamAccess, 'applied'>
-  /** Of a national team or a local group, the sub-teams they are in that show here (rule 76). */
-  subTeams: { name: string; slug: string }[]
-  /** The roles they hold in the team, by name (rule 53). */
+  /** The roles they hold in that team, by name (rule 53). */
   roles: RoleName[]
   /** "Message" stands beside them (rule 62): the reader and they both have messaging. */
   messaging: boolean
 }
 
+/** A sub-team's people as its parent's page lists them, below its name (rule 76). */
+export type SubTeamMembers = { name: string; slug: string; members: TeamMember[] }
+
 export type TeamPage = TeamCard & {
   /** What its lead expects of applicants, and what its apply page asks (lib/applications.ts). */
   expectations: string
   questions: string
-  /** Who is in it: its lead, then the team members, then the trial team members, each by name. */
+  /**
+   * Who is in it (`byRole`); of a team with sub-teams, those of the team itself: its lead,
+   * whoever holds one of its roles, and whoever is in none of its sub-teams that show here.
+   */
   members: TeamMember[]
+  /**
+   * Of a national team or a local group, each of its sub-teams that the person may see, in the
+   * order of `subTeamCards`, with those of its people who show here (rule 40), ordered as
+   * `members` by the sub-team's own lead and roles; none for anything else.
+   */
+  subTeamMembers: SubTeamMembers[]
   /**
    * Its open roles, by name (rule 53): those that nobody holds, and those open to more people,
    * each with the names of its holders who stand among its members here, and what the person
@@ -306,10 +317,27 @@ export type TeamPage = TeamCard & {
 }
 
 /**
+ * The order of a team's people on its page, and of each of its sub-teams' there (rule 76; since
+ * 2026-12-19, the vault's item "let hub team members be sorted by role"): its lead; then whoever
+ * holds one of its roles, by the first of them in the roles' order (`roleOrder`), so that a
+ * role's holders stand together; then its team members, then its trial team members; by name
+ * within each. `roles` are the team's, in their order, as each member's are.
+ */
+function byRole(roles: { id: string }[]) {
+  const rank = ({ access, roles: held }: TeamMember) => {
+    if (access === 'lead') return -1
+    const first = held.at(0)
+    if (first) return roles.findIndex(({ id }) => id === first.id)
+    return roles.length + (access === 'trial' ? 1 : 0)
+  }
+  return (a: TeamMember, b: TeamMember) => rank(a) - rank(b) || byName(a, b)
+}
+
+/**
  * Rule 40: one team's page, for whoever is in the hub: its description, lead and size, who is
- * in it, each with the roles they hold, its roles that nobody holds (rule 53), and of what is
- * its members' what the person is one for. Null for anything else, and for a hidden team but
- * to whoever manages it.
+ * in it, each with the roles they hold, and of a team with sub-teams each sub-team's people
+ * (rule 76), its roles that nobody holds (rule 53), and of what is its members' what the person
+ * is one for. Null for anything else, and for a hidden team but to whoever manages it.
  */
 export async function getTeam(person: Person, slug: string): Promise<TeamPage | null> {
   if (!inHub(person)) return null
@@ -368,21 +396,26 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
       holders: { where: HOLDS, select: { userId: true } },
     },
   })
-  const named = (held: typeof roles) => held.map(({ id, name }): RoleName => ({ id, name }))
   // Rule 76: of a national team or a local group, its sub-teams that the person may see, as
-  // cards, and who is in each of them; and the one of them the person leads, if any.
+  // cards, with their roles, and who is in each of them; and the one of them the person leads,
+  // if any.
   const shownSubTeams = { parentId: row.id, AND: [visibleTo(person)] }
   const [subRows, inSubTeams, ledSubTeam] = hasSubTeams(row.kind)
     ? await Promise.all([
         prisma.group.findMany({
           where: shownSubTeams,
           orderBy: [{ name: 'asc' }, { id: 'asc' }],
-          select: cardFields(person),
+          select: {
+            ...cardFields(person),
+            roles: {
+              orderBy: roleOrder,
+              select: { id: true, name: true, holders: { where: HOLDS, select: { userId: true } } },
+            },
+          },
         }),
         prisma.membership.findMany({
           where: { status: 'member', group: shownSubTeams },
-          orderBy: { group: { name: 'asc' } },
-          select: { userId: true, group: { select: { name: true, slug: true } } },
+          select: { userId: true, groupId: true, trial: true },
         }),
         prisma.group.findFirst({
           where: { parentId: row.id, leadId: person.id },
@@ -393,28 +426,62 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
   const subWaiting = await countWaiting(
     subRows.filter((one) => canManage(person, one)).map(({ id }) => id),
   )
-  const subTeamsOf = (userId: string) =>
-    inSubTeams.filter((one) => one.userId === userId).map(({ group }) => group)
-  const order = ['lead', 'member', 'trial']
+  const inSubTeam = (groupId: string, userId: string) =>
+    inSubTeams.find((one) => one.groupId === groupId && one.userId === userId)
+  // Each person as the team they are listed under has them: what they are in it, its roles.
+  // Rule 53: the roles of whoever is outside the hub show to that team's own people alone (`own`),
+  // and of a sub-team the parent's people who are not in it are none of them.
+  const memberOf = (
+    team: {
+      leadId: string | null
+      roles: { id: string; name: string; holders: { userId: string }[] }[]
+      own: boolean
+    },
+    user: (typeof rows)[number]['user'],
+    trial: boolean,
+  ): TeamMember => ({
+    id: user.id,
+    name: names(user),
+    access: user.id === team.leadId ? 'lead' : trial ? 'trial' : 'member',
+    roles:
+      team.own || inHub(user)
+        ? team.roles
+            .filter(({ holders }) => holders.some(({ userId }) => userId === user.id))
+            .map(({ id, name }): RoleName => ({ id, name }))
+        : [],
+    messaging: writesTo(person, user),
+  })
+  const own = { leadId: row.leadId, roles, own: inside || manages }
   const members = rows
-    .map(({ trial, user }): TeamMember => {
-      const lead = user.id === row.leadId
-      const held = roles.filter(({ holders }) => holders.some(({ userId }) => userId === user.id))
+    .map(({ trial, user }) => memberOf(own, user, trial))
+    .filter(
+      (member) =>
+        member.access === 'lead' ||
+        member.roles.length > 0 ||
+        !subRows.some((one) => inSubTeam(one.id, member.id)),
+    )
+    .sort(byRole(roles))
+  const subTeamMembers = subRows
+    .map((one) => {
+      const team = { ...one, own: Boolean(inSubTeam(one.id, person.id)) || canManage(person, one) }
       return {
-        id: user.id,
-        name: names(user),
-        access: lead ? 'lead' : trial ? 'trial' : 'member',
-        subTeams: subTeamsOf(user.id),
-        roles: named(held),
-        messaging: writesTo(person, user),
+        name: one.name,
+        slug: one.slug,
+        members: rows
+          .flatMap(({ user }) => {
+            const membership = inSubTeam(one.id, user.id)
+            return membership ? [memberOf(team, user, membership.trial)] : []
+          })
+          .sort(byRole(one.roles)),
       }
     })
-    .sort((a, b) => order.indexOf(a.access) - order.indexOf(b.access) || byName(a, b))
+    .filter((one) => one.members.length > 0)
   return {
     ...cardOf(person, cardRow, names, waiting),
     expectations,
     questions,
     members,
+    subTeamMembers,
     openRoles: roles.filter(isOpenRole).map((role) => ({
       id: role.id,
       name: role.name,
@@ -430,7 +497,7 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     canEdit: manages || editsAsMember(person, row, row.memberships[0]?.status ?? null),
     leave: !inside ? null : access === 'lead' || ledSubTeam ? 'lead' : 'member',
     leads: access === 'lead' ? row.name : (ledSubTeam?.name ?? null),
-    alsoLeaves: subTeamsOf(person.id).map(({ name }) => name),
+    alsoLeaves: subRows.filter((one) => inSubTeam(one.id, person.id)).map(({ name }) => name),
     subTeamCards: hasSubTeams(row.kind)
       ? subRows.map((one) => cardOf(person, one, names, subWaiting))
       : null,
